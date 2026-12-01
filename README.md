@@ -224,3 +224,35 @@ signals.Subscribe(onDefeated); // Listen for EnemyDefeated signals.
 signals.Fire<EnemyDefeated>(); // Notify listeners; this prints "Enemy defeated!".
 signals.Unsubscribe(onDefeated); // Stop listening when this consumer is done.
 ```
+
+## Managed code stripping
+
+`[Inject]` on a constructor is optional. When it is there, the constructor is guaranteed to stay in the build at any **Managed Stripping Level**, together with its parameter types. Unmarked constructors that only Uniject calls through reflection are removed on Medium and High levels, so mark them when you use these levels. A class without a declared constructor needs an explicit parameterless one to carry the attribute:
+
+```csharp
+using Uniject.Attributes;
+using Uniject.Lifecycle;
+
+public sealed class ScoreService
+{
+    public int Value { get; private set; }
+
+    // Declared explicitly so that it can carry [Inject].
+    [Inject]
+    public ScoreService() { }
+
+    public void Add(int points) => Value += points;
+}
+
+public sealed class GameStartup : IEntryPoint
+{
+    private readonly ScoreService _score;
+
+    [Inject]
+    public GameStartup(ScoreService score) => _score = score;
+
+    public void Run() => _score.Add(10);
+}
+```
+
+This applies to every type the container creates from a constructor, including installers passed to `ByInstaller<TInstaller>()`. Inject methods already carry `[Inject]` and need nothing more. A stripped constructor shows up at runtime as an exception saying that the type has no public constructor.

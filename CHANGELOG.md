@@ -2,6 +2,17 @@
 
 All notable changes to Uniject are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- `[Inject]` now survives managed code stripping on Medium and High levels. Since Unity 6.6, UnityLinker kept the marked members but removed the attribute itself, so IL2CPP builds skipped inject methods without an error and ignored `[Inject]` when choosing a constructor. `[Inject]` stays optional on constructors and guarantees that a marked constructor is kept.
+- `SignalBus` and `SceneLoader` constructors are marked with `[Inject]`, so `SignalBusInstaller` and `SceneLoaderInstaller` work on Medium and High stripping levels.
+
+### Changed
+
+- The exception for a type without a public constructor suggests marking the constructor with `[Inject]`, because code stripping is a common cause.
+
 ## [1.1.3] - 2026-10-06
 
 ### Changed

@@ -61,7 +61,8 @@ namespace Uniject.Reflection
             }
 
             if (best == null)
-                throw new InvalidOperationException($"No public constructor found for type {concreteType}.");
+                throw new InvalidOperationException($"No public constructor found for type {concreteType}. " +
+                    "If it is declared, managed code stripping may have removed it: mark it with [Inject].");
 
             return _constructors[concreteType] = new ConstructorInjectionData(best, bestParameters);
         }

@@ -20,5 +20,11 @@ namespace Uniject.Tests
             Assert.That(usage.ValidOn, Is.EqualTo(AttributeTargets.Constructor | AttributeTargets.Method));
             Assert.That(usage.Inherited, Is.False);
         }
+
+        [Test]
+        public void InjectAttribute_WhenInspected_RequiresLinkerToKeepItsUsages()
+        {
+            Assert.That(typeof(InjectAttribute).IsDefined(typeof(RequireAttributeUsagesAttribute), false), Is.True);
+        }
     }
 }

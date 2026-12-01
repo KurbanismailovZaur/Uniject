@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Uniject.Attributes;
 using Uniject.Contexts;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -10,6 +11,7 @@ namespace Uniject
     {
         private readonly Container _container;
 
+        [Inject]
         public SceneLoader(Container container) => _container = container;
 
         public async Awaitable LoadSceneAdditiveAsync(int sceneBuildIndex, LocalPhysicsMode localPhysicsMode = LocalPhysicsMode.None,

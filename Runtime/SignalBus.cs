@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Uniject.Attributes;
 
 namespace Uniject
 {
@@ -10,6 +11,9 @@ namespace Uniject
     {
         private readonly Dictionary<Type, Delegate> _handlers = new();
         private bool _isDisposed;
+
+        [Inject]
+        public SignalBus() { }
 
         public void Subscribe<T>(Action<T> handler)
         {
