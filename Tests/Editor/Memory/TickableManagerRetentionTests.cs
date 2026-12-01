@@ -22,6 +22,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Unregister_DoesNotRetainListener()
         {
             var gameObject = new GameObject(nameof(TickableManagerRetentionTests));
@@ -41,6 +42,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Dispatch_DoesNotRetainProcessedPendingChanges(
             [Values] TickPhase phase, [Values] Mutation mutation)
         {

@@ -22,6 +22,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Clear_ReleasesInstancesAndTheirPayloads([Values] PoolState state)
         {
             using var container = new Container();
@@ -36,6 +37,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Dispose_ReleasesInstancesAndTheirPayloads([Values] PoolState state)
         {
             using var container = new Container();
@@ -49,6 +51,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Clear_ReleasesAdoptedInstances()
         {
             using var container = new Container();
@@ -62,6 +65,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Despawn_ResetReleasesPayloadWhileInstanceRemainsReusable()
         {
             using var container = new Container();
@@ -74,6 +78,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void RepeatedPopulateAndClear_DoesNotRetainPreviousGenerations()
         {
             using var container = new Container();

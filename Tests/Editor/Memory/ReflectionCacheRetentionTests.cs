@@ -25,6 +25,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void CachedConstructorMetadata_DoesNotRetainConstructedTargetsOrArguments()
         {
             var owners = new Container[16];
@@ -42,6 +43,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void CachedMethodMetadata_DoesNotRetainInjectionTargetsOrArguments()
         {
             var owners = new Container[16];

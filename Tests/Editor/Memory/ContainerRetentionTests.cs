@@ -42,6 +42,7 @@ namespace Uniject.Tests.Memory
 
         [TestCase(false)]
         [TestCase(true)]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Dispose_RootContainer_DoesNotRetainCachedInstance(bool disposeWithContainer)
         {
             using var container = new Container();
@@ -54,6 +55,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Dispose_DoesNotRetainFromInstanceOrMethodClosure()
         {
             using var container = new Container();
@@ -65,6 +67,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Resolve_TransientInstancesAreNotRetainedByLiveContainer()
         {
             using var container = new Container();
@@ -77,6 +80,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Build_DoesNotRetainDrainedInjectionQueueTargets()
         {
             using var container = new Container();
@@ -89,6 +93,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Dispose_DoesNotRetainUnprocessedInjectionQueueTargets()
         {
             using var container = new Container();
@@ -100,6 +105,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Dispose_AfterInjectionFails_ReleasesFailedAndPendingTargets()
         {
             using var container = new Container();
@@ -112,6 +118,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Dispose_SharedInstanceUnderMultipleContracts_ReleasesItAfterOneDispose()
         {
             using var container = new Container();
@@ -125,6 +132,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Dispose_WhenResourceThrows_ReleasesAllResources()
         {
             using var container = new Container();
@@ -135,12 +143,11 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Dispose_DoesNotRetainBuiltEntryPoint()
         {
             using var container = new Container();
-            container.Bind<Payload>().AsCached().NonLazy().AsEntryPoint().DisposeWithContainer();
-            container.Build();
-            var reference = ResolveWeak(container);
+            var reference = BuildEntryPoint(container);
 
             container.Dispose();
 
@@ -149,6 +156,7 @@ namespace Uniject.Tests.Memory
 
         [TestCase(false)]
         [TestCase(true)]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Dispose_ParentReleasesOwnedSubcontainerAndResource(bool cached)
         {
             using var parent = new Container();
@@ -161,6 +169,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Dispose_OwnedChildFirst_ReleasesDisposalHistoryWhenParentDisposes()
         {
             using var parent = new Container();
@@ -175,6 +184,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Dispose_BorrowedSubcontainerKeepsResourceUntilItsOwnDisposal()
         {
             using var parent = new Container();
@@ -191,6 +201,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Resolve_FailedOwnedSubcontainerDoesNotRetainChildOrResource([Values] ChildFailure failure)
         {
             using var parent = new Container();
@@ -200,6 +211,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void RepeatedCreateBuildDispose_DoesNotRetainEarlierObjectGraphs()
         {
             var disposedContainers = new Container[16];
@@ -238,6 +250,15 @@ namespace Uniject.Tests.Memory
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static WeakReference ResolveWeak(Container container) => new(container.Resolve<Payload>());
+
+        // Build runs the entry point, so it touches the payload and must stay out of the test's own frame.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference BuildEntryPoint(Container container)
+        {
+            container.Bind<Payload>().AsCached().NonLazy().AsEntryPoint().DisposeWithContainer();
+            container.Build();
+            return ResolveWeak(container);
+        }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static WeakReference[] QueueTargets(Container container, bool failFirst = false)

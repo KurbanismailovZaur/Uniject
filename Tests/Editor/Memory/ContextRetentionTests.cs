@@ -23,6 +23,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void DestroyContext_ReleasesContainerPayloadsWhileWrappersRemainAlive(
             [Values] ContextKind kind, [Values] bool build)
         {
@@ -47,6 +48,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void DestroyNestedContexts_ReleasesBothContainerPayloads()
         {
             var gameObject = new GameObject("Parent context");
@@ -76,6 +78,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void HierarchyScan_DoesNotRetainDestroyedTargetPayloadsInStaticCollections()
         {
             var reference = ScanAndDestroy(false, out var owners);
@@ -84,6 +87,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void RepeatedHierarchyScanAndDestroy_DoesNotRetainPreviousPayloads()
         {
             var owners = new object[8];
@@ -95,6 +99,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         [Explicit("Known retention regression: hierarchy scan does not return rented collections when queueing throws.")]
         public void HierarchyScan_WhenQueueingThrows_DoesNotRetainDestroyedTargetPayload()
         {

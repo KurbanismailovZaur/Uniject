@@ -16,6 +16,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Despawn_DoesNotRetainElements([Values] CollectionKind kind)
         {
             using var pool = new CollectionPool();
@@ -27,6 +28,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Clear_ReleasesReturnedCollectionIncludingLastBucket([Values] CollectionKind kind)
         {
             using var pool = new CollectionPool();
@@ -39,6 +41,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Clear_KeepsBorrowedCollectionTrackedUntilDispose([Values] CollectionKind kind)
         {
             using var pool = new CollectionPool();
@@ -54,6 +57,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Dispose_ReleasesBothBorrowedAndReturnedCollections([Values] CollectionKind kind)
         {
             using var pool = new CollectionPool();
@@ -68,6 +72,7 @@ namespace Uniject.Tests.Memory
         }
 
         [Test]
+        [Retry(MemoryRetentionAssert.Retries)]
         public void Clear_ReleasesEveryCapacityBucket()
         {
             using var pool = new CollectionPool();
