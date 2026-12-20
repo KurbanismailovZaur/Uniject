@@ -1,4 +1,5 @@
 using System;
+using Uniject.InstanceGetters.Factories;
 
 namespace Uniject.Bindings.Factories
 {
@@ -18,7 +19,9 @@ namespace Uniject.Bindings.Factories
         public BindingToFactoryWithParameterAsBuilder<TParam, TResult, TResult, TFactory> FromMethod(
             Func<TParam, InjectContext, TResult> method)
         {
-            return To<TResult>().FromMethod(method);
+            _binding.ResultConcreteType = typeof(TResult);
+            _binding.InstanceGetter = new InstanceGetterWithParameterFromMethod<TParam, TResult>(_container, method);
+            return new BindingToFactoryWithParameterAsBuilder<TParam, TResult, TResult, TFactory>(_container, _binding);
         }
 
         public BindingToFactoryWithParameterAsBuilder<TParam, TResult, TResult, TFactory> FromComponentInNewPrefab()
@@ -34,7 +37,9 @@ namespace Uniject.Bindings.Factories
         public BindingToFactoryWithParameterAsBuilder<TParam, TResult, TResult, TFactory> FromFactory<TCustomFactory>()
             where TCustomFactory : CustomFactory<TParam, TResult>, new()
         {
-            return To<TResult>().FromFactory<TCustomFactory>();
+            _binding.ResultConcreteType = typeof(TResult);
+            _binding.InstanceGetter = new InstanceGetterWithParameterFromFactory<TParam, TResult, TCustomFactory>(_container);
+            return new BindingToFactoryWithParameterAsBuilder<TParam, TResult, TResult, TFactory>(_container, _binding);
         }
 
         public void AsTransient() => FromComponentInNewPrefab().AsTransient();

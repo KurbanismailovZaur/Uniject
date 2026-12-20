@@ -100,10 +100,9 @@ namespace Uniject.Tests.Memory
 
         [Test]
         [Retry(MemoryRetentionAssert.Retries)]
-        [Explicit("Known retention regression: hierarchy scan does not return rented collections when queueing throws.")]
         public void HierarchyScan_WhenQueueingThrows_DoesNotRetainDestroyedTargetPayload()
         {
-            // Isolate the global pool so an intentionally failing regression cannot poison other tests.
+            // Проверяем только коллекции этого обхода и восстанавливаем общий пул в finally.
             var field = GetStaticPoolField();
             var original = (CollectionPool)field.GetValue(null);
             using var isolatedPool = new CollectionPool();

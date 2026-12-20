@@ -10,7 +10,7 @@ namespace Uniject.Attributes
     /// Required on inject methods and optional on constructors. A marked constructor wins over
     /// the other constructors of its type, and managed code stripping is guaranteed to keep it
     /// together with its declaring type and parameter types. With Managed Stripping Level Medium
-    /// or High, Unity strips unmarked constructors that only the container calls. A class without
+    /// or High, Unity may strip unmarked constructors used only via reflection. A class without
     /// a declared constructor needs an explicit parameterless one to carry the attribute.
     /// </remarks>
     // UnityLinker strips PreserveAttribute descendants from the members it keeps.

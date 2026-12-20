@@ -6,13 +6,30 @@ namespace Uniject.InstanceGetters
 {
     public class InstanceGetterFromSubContainerResolve : InstanceGetter
     {
-        public SubcontainerGetter SubcontainerGetter { get; set; }
+        private SubcontainerGetter _subcontainerGetter;
+        private bool _hasSource;
+
+        public SubcontainerGetter SubcontainerGetter
+        {
+            get
+            {
+                if (!_hasSource)
+                    SubcontainerGetter = new SubcontainerGetterByInstance(Container, new Container());
+
+                return _subcontainerGetter;
+            }
+            set
+            {
+                _hasSource = true;
+                _subcontainerGetter = value;
+            }
+        }
+
         public Scope Scope { get; set; }
         public Container CachedContainer { get; protected set; }
 
         public InstanceGetterFromSubContainerResolve(Container container) : base(container)
         {
-            SubcontainerGetter = new SubcontainerGetterByInstance(container, new Container());
         }
 
         public override object GetInstance(

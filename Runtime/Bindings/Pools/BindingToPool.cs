@@ -7,7 +7,25 @@ namespace Uniject.Bindings.Pools
         where TResult : class
         where TPool : Pool<TResult>, new()
     {
-        public InstanceGetter InstanceGetter { get; set; }
+        private InstanceGetter _instanceGetter;
+        private bool _hasSource;
+
+        public InstanceGetter InstanceGetter
+        {
+            get
+            {
+                if (!_hasSource)
+                    InstanceGetter = new InstanceGetterFromConstructor(Container);
+
+                return _instanceGetter;
+            }
+            set
+            {
+                _hasSource = true;
+                _instanceGetter = value;
+            }
+        }
+
         public Type ResultContractType { get; set; }
         public Type ResultConcreteType { get; set; }
         public int InitialSize { get; set; }
@@ -17,7 +35,6 @@ namespace Uniject.Bindings.Pools
 
         public BindingToPool(Container container, Type resultType, Type poolType) : base(container, poolType)
         {
-            InstanceGetter = new InstanceGetterFromConstructor(container);
             ResultContractType = resultType;
             ResultConcreteType = resultType;
             MaxSize = -1;

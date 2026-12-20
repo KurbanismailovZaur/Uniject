@@ -29,7 +29,7 @@ namespace Uniject.InstanceGetters
                 throw new InvalidOperationException(
                     $"Method for {nameof(InstanceGetterFromMethod<TResult>)} returned null.");
 
-            if (!concreteType.IsInstanceOfType(instance))
+            if (concreteType != typeof(TResult) && !concreteType.IsInstanceOfType(instance))
                 throw new InvalidOperationException(
                     $"Method for {nameof(InstanceGetterFromMethod<TResult>)} returned instance of type " +
                     $"{instance.GetType()}, which is not assignable to {concreteType}.");

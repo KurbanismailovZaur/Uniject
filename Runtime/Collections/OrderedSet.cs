@@ -1,73 +1,129 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 
 namespace Uniject.Collections
 {
-    internal sealed class OrderedSet<T> : IReadOnlyCollection<T>
+    // Удаление слушателя не сдвигает остальных. Свободные ячейки возвращаются
+    // в конец порядка регистрации независимо от их физического индекса.
+    internal sealed class OrderedSet<T>
     {
-        private readonly List<T> _items = new();
-        private readonly HashSet<T> _set = new();
+        private struct Node
+        {
+            public T item;
+            public int previous;
+            public int next;
+        }
 
-        public int Count => _items.Count;
+        public struct Enumerator
+        {
+            private readonly OrderedSet<T> _set;
+            private int _next;
+
+            public T Current { get; private set; }
+
+            internal Enumerator(OrderedSet<T> set)
+            {
+                _set = set;
+                _next = set._first;
+                Current = default;
+            }
+
+            public bool MoveNext()
+            {
+                if (_next < 0)
+                    return false;
+
+                ref var node = ref _set._nodes[_next];
+                Current = node.item;
+                _next = node.next;
+                return true;
+            }
+        }
+
+        private Dictionary<T, int> _indices;
+        private Node[] _nodes;
+        private int _first = -1;
+        private int _last = -1;
+        private int _free = -1;
+        private int _used;
+
+        public int Count { get; private set; }
 
         public bool Add(T item)
         {
-            if (!_set.Add(item))
+            // В очередях отложенных изменений часто всего один слушатель.
+            if (_indices == null && _first >= 0)
+            {
+                if (Contains(item))
+                    return false;
+
+                _indices = new Dictionary<T, int>(_nodes.Length) { { _nodes[_first].item, _first } };
+            }
+
+            var index = _free >= 0 ? _free : _used;
+            if (_indices != null && !_indices.TryAdd(item, index))
                 return false;
 
-            _items.Add(item);
+            if (_free >= 0)
+                _free = _nodes[index].next;
+            else
+            {
+                _nodes ??= new Node[4];
+                if (_used == _nodes.Length)
+                    Array.Resize(ref _nodes, _used * 2);
+                _used++;
+            }
+
+            _nodes[index] = new Node { item = item, previous = _last, next = -1 };
+            if (_last >= 0)
+                _nodes[_last].next = index;
+            else
+                _first = index;
+            _last = index;
+            Count++;
             return true;
         }
 
-        public bool Contains(T item) => _set.Contains(item);
-
-        public void Clear()
-        {
-            _items.Clear();
-            _set.Clear();
-        }
+        public bool Contains(T item) => _indices != null
+            ? _indices.ContainsKey(item)
+            : _first >= 0 && EqualityComparer<T>.Default.Equals(_nodes[_first].item, item);
 
         public bool Remove(T item)
         {
-            if (!_set.Remove(item))
+            var index = _first;
+            if (_indices == null ? !Contains(item) : !_indices.Remove(item, out index))
                 return false;
 
-            _items.Remove(item);
+            ref var node = ref _nodes[index];
+            if (node.previous >= 0)
+                _nodes[node.previous].next = node.next;
+            else
+                _first = node.next;
+
+            if (node.next >= 0)
+                _nodes[node.next].previous = node.previous;
+            else
+                _last = node.previous;
+
+            node.item = default;
+            node.next = _free;
+            _free = index;
+            Count--;
             return true;
         }
 
-        public void RemoveLast(T expectedItem)
+        public void Clear()
         {
-            if (_items.Count == 0)
-                throw new InvalidOperationException("Collection is empty.");
+            if (_used == 0)
+                return;
 
-            var index = _items.Count - 1;
-            var item = _items[index];
-
-            if (!EqualityComparer<T>.Default.Equals(item, expectedItem))
-                throw new InvalidOperationException($"Expected last item {expectedItem}, but found {item}.");
-
-            _items.RemoveAt(index);
-            _set.Remove(item);
+            Count = 0;
+            _indices?.Clear();
+            Array.Clear(_nodes, 0, _used);
+            _first = _last = _free = -1;
+            _used = 0;
         }
 
-        public T PopFirst()
-        {
-            if (_items.Count == 0)
-                throw new InvalidOperationException("Collection is empty.");
-
-            var index = 0;
-            var item = _items[index];
-
-            _items.RemoveAt(index);
-            _set.Remove(item);
-
-            return item;
-        }
-
-        public IEnumerator<T> GetEnumerator() => _items.GetEnumerator();
-
-        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+        public Enumerator GetEnumerator() => new(this);
     }
 }

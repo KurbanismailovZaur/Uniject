@@ -6,6 +6,8 @@
 
 Uniject is a dependency injection framework for Unity, inspired by Zenject. Build modular game systems with explicit dependencies, flexible object creation, and control over object lifetimes.
 
+Requires **Unity 6.7 (6000.7.0f1) or later**. Package Manager installs Mono.Cecil for the Editor build step.
+
 ## Documentation
 
 [Read the full Uniject documentation step by step in notion](https://app.notion.com/p/mashabela/Uniject-37ab35befbee80188725c8957681e308) for installation instructions, tutorials, and examples.
@@ -225,9 +227,15 @@ signals.Fire<EnemyDefeated>(); // Notify listeners; this prints "Enemy defeated!
 signals.Unsubscribe(onDefeated); // Stop listening when this consumer is done.
 ```
 
+## Reflection baking
+
+Unity prepares direct calls to supported constructors and `[Inject]` methods during script compilation. This is automatic for compiled assemblies that reference Uniject and have access to `UnityEngine.CoreModule`. After the first lookup, a cached delegate passes each argument directly. No array of arguments is needed on this path.
+
+Mark the public constructor you want to use with `[Inject]`. A single public constructor of an ordinary C# class can also be prepared when it carries `[Preserve]` or a generic binding or creation call directly names its type in the same assembly. The runtime keeps the usual reflection path for other types, including precompiled libraries and constructors selected by parameter count. You can compare the two paths by setting `UNIJECT_DISABLE_BAKING` in Scripting Define Symbols and recompiling.
+
 ## Managed code stripping
 
-`[Inject]` on a constructor is optional. When it is there, the constructor is guaranteed to stay in the build at any **Managed Stripping Level**, together with its parameter types. Unmarked constructors that only Uniject calls through reflection are removed on Medium and High levels, so mark them when you use these levels. A class without a declared constructor needs an explicit parameterless one to carry the attribute:
+`[Inject]` on a constructor is optional. When it is there, the constructor is guaranteed to stay in the build at any **Managed Stripping Level**, together with its parameter types. Medium and High stripping can remove an unmarked constructor that is only called through reflection. Mark these constructors so the same code works with baking disabled. For a class with an implicit constructor, declare a public parameterless one to carry the attribute.
 
 ```csharp
 using Uniject.Attributes;

@@ -10,6 +10,9 @@ namespace Uniject.Bindings
         public Scope Scope { get; set; }
         public object CachedInstance { get; protected set; }
 
+        internal bool IsResolving { get; set; }
+        internal Binding PreviousResolution { get; set; }
+
         public Binding(Container container, Type contractType)
         {
             Container = container;

@@ -54,12 +54,12 @@ namespace Uniject.Tests.Performance.Memory
             bus.Subscribe(handler);
             bus.Unsubscribe(handler);
 
-            // Reuse the delegate; record multicast-delegate changes without accumulating handlers.
+            // Повторно используем делегат и сохраняем исходное число подписчиков.
             AllocationMeasurement.Run("SignalBus.SubscribeUnsubscribe.WarmCycle", () =>
             {
                 bus.Subscribe(handler);
                 bus.Unsubscribe(handler);
-            });
+            }, expectZero: true);
 
             bus.Fire(new ValueSignal(42));
             Assert.That(target.LastValue, Is.Zero);

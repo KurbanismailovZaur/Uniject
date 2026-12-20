@@ -7,7 +7,20 @@ namespace Uniject.Bindings
 {
     public class BindingToType : Binding
     {
-        public InstanceGetter InstanceGetter { get; set; }
+        private InstanceGetter _instanceGetter;
+        private bool _fromConstructor = true;
+        private bool _needsPlacement;
+
+        internal int RegistrationOrder { get; set; }
+
+        public InstanceGetter InstanceGetter
+        {
+            get => _fromConstructor
+                ? _instanceGetter ??= new InstanceGetterFromConstructor(Container)
+                : _instanceGetter;
+            set => SetGetter(value, true);
+        }
+
         public bool IsNonLazy { get; set; }
         public bool IsEntryPoint { get; set; }
         public bool ShouldDisposeWithContainer { get; private set; }
@@ -17,7 +30,21 @@ namespace Uniject.Bindings
 
         public BindingToType(Container container, Type contractType) : base(container, contractType)
         {
-            InstanceGetter = new InstanceGetterFromConstructor(container);
+        }
+
+        // BindInstance и BindInstances получают готовый объект без возможности
+        // смены источника. В порядок запуска их включит AsEntryPoint.
+        internal void UseExistingInstance(object instance)
+        {
+            Scope = Scope.Cached;
+            CachedInstance = instance;
+            IsNonLazyCreated = true;
+        }
+
+        private CreateOptions GetCreateOptions()
+        {
+            var (context, parentTransform) = Container.GetInfoAboutNearestParentForGameObjects();
+            return new CreateOptions(ObjectName, UnderTransform, parentTransform, context);
         }
 
         protected virtual object CreateAndConfigureInstance(InjectContext injectContext)
@@ -27,9 +54,9 @@ namespace Uniject.Bindings
 
             IsNonLazyCreated = true;
 
-            var (context, parentTransform) = Container.GetInfoAboutNearestParentForGameObjects();
-            var createOptions = new CreateOptions(ObjectName, UnderTransform, parentTransform, context);
-            var instance = InstanceGetter.GetInstance(ConcreteType, createOptions, injectContext);
+            var instance = _fromConstructor
+                ? Container.Instantiate(ConcreteType)
+                : _instanceGetter.GetInstance(ConcreteType, _needsPlacement ? GetCreateOptions() : default, injectContext);
 
             if (ShouldDisposeWithContainer)
                 Container.RegisterDisposable(instance, ContractType);
@@ -57,7 +84,8 @@ namespace Uniject.Bindings
         internal void PrepareNonLazyInstance()
         {
             if (!IsNonLazyCreated)
-                CachedInstance ??= CreateAndConfigureInstance(InjectContext.CreateRoot(Container, ContractType));
+                CachedInstance ??= CreateAndConfigureInstance(
+                    _fromConstructor ? default : InjectContext.CreateRoot(Container, ContractType));
         }
 
         internal void ConfigureScope(Scope scope)
@@ -72,10 +100,26 @@ namespace Uniject.Bindings
             ConcreteType = concreteType;
         }
 
-        internal void ConfigureInstanceGetter(InstanceGetter instanceGetter)
+        private void SetGetter(InstanceGetter instanceGetter, bool needsPlacement)
+        {
+            _fromConstructor = false;
+            _instanceGetter = instanceGetter;
+            _needsPlacement = needsPlacement;
+        }
+
+        internal void ConfigureInstanceGetter(InstanceGetter instanceGetter, bool needsPlacement = false)
         {
             EnsureCanConfigure();
-            InstanceGetter = instanceGetter;
+            SetGetter(instanceGetter, needsPlacement);
+        }
+
+        internal void ConfigureConstructor(Type concreteType, Scope scope)
+        {
+            EnsureCanConfigure();
+            ConcreteType = concreteType;
+            Scope = scope;
+            _fromConstructor = true;
+            _instanceGetter = null;
         }
 
         internal void ConfigureObjectName(string objectName)
@@ -93,6 +137,9 @@ namespace Uniject.Bindings
         internal void ConfigureNonLazy()
         {
             EnsureCanConfigure();
+            if (!IsNonLazy && RegistrationOrder != 0)
+                Container.RegisterNonLazy(this);
+
             IsNonLazy = true;
         }
 
@@ -103,8 +150,13 @@ namespace Uniject.Bindings
             if (!typeof(IEntryPoint).IsAssignableFrom(ConcreteType))
                 throw new InvalidOperationException($"Type {ConcreteType} is not assignable from {typeof(IEntryPoint)}");
 
+            if (!IsNonLazy)
+                ConfigureNonLazy();
+
             Scope = Scope.Cached;
             IsEntryPoint = true;
+            if (RegistrationOrder != 0)
+                Container.RegisterEntryPoint();
         }
 
         internal void ConfigureDisposeWithContainer()
@@ -116,7 +168,7 @@ namespace Uniject.Bindings
 
             if (CachedInstance != null)
                 Container.RegisterDisposable(CachedInstance, ContractType);
-            else if (InstanceGetter is InstanceGetterFromInstance instanceGetter)
+            else if (_instanceGetter is InstanceGetterFromInstance instanceGetter)
                 Container.RegisterDisposable(instanceGetter.Instance, ContractType);
 
             ShouldDisposeWithContainer = true;

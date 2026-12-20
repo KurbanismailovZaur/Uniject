@@ -1,4 +1,5 @@
 using System;
+using Uniject.InstanceGetters;
 using UnityEngine;
 
 namespace Uniject.Bindings.Pools
@@ -17,7 +18,9 @@ namespace Uniject.Bindings.Pools
 
         public BindingToPoolAsBuilder<TResult, TResult, TPool> FromConstructor()
         {
-            return To<TResult>().FromConstructor();
+            _binding.ResultConcreteType = typeof(TResult);
+            _binding.InstanceGetter = new InstanceGetterFromConstructor(_container);
+            return new BindingToPoolAsBuilder<TResult, TResult, TPool>(_container, _binding);
         }
 
         public BindingToPoolAsBuilder<TResult, TResult, TPool> FromMethod(

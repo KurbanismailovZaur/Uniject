@@ -19,6 +19,7 @@ namespace Uniject
 
         public abstract void Dispose();
 
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
         public sealed class ReferenceEqualityComparer<T> : IEqualityComparer<T> where T : class
         {
             public static ReferenceEqualityComparer<T> Instance { get; } = new();
@@ -31,10 +32,11 @@ namespace Uniject
 
     public class Pool<TResult> : Pool, IPool<TResult> where TResult : class
     {
-        private Factory<TResult> _factory;
         private InstanceGetter _instanceGetter;
-        private Type _resultContractType;
         private Type _resultConcreteType;
+        private Type _resultContractType;
+        private InjectContext _context;
+        private bool _canContainUnityObjects;
         protected HashSet<TResult> _spawnedInstancesSet;
         protected List<TResult> _despawnedInstances;
         protected HashSet<TResult> _despawnedInstancesSet;
@@ -68,16 +70,16 @@ namespace Uniject
             ExpandType = expandType;
             WithoutGameObjectActivation = withoutGameObjectActivation;
             _instanceGetter = instanceGetter;
-            _resultContractType = resultContractType;
             _resultConcreteType = resultConcreteType;
-            
-            _factory = new Factory<TResult>();
-            _factory.Construct(_instanceGetter, _resultContractType, _resultConcreteType);
+            _resultContractType = resultContractType;
+            _context = default;
+            _canContainUnityObjects = typeof(TResult).IsInterface || typeof(TResult) == typeof(object) ||
+                                      typeof(UnityEngine.Object).IsAssignableFrom(typeof(TResult));
 
             var initialCapacity = MaxSize == -1 ? InitialSize : Mathf.Min(InitialSize, MaxSize);
 
             var comparer = ReferenceEqualityComparer<TResult>.Instance;
-            _spawnedInstancesSet = new HashSet<TResult>(comparer);
+            _spawnedInstancesSet = new HashSet<TResult>(initialCapacity, comparer);
             _despawnedInstances = new List<TResult>(initialCapacity);
             _despawnedInstancesSet = new HashSet<TResult>(initialCapacity, comparer);
 
@@ -85,28 +87,27 @@ namespace Uniject
                 CreateDespawnedInstance();
         }
 
-        private TResult CreateDespawnedInstance()
+        private void CreateDespawnedInstance()
         {
-            var instance = _factory.Create();
+            if (_context.Container == null)
+                _context = InjectContext.CreateRoot(_instanceGetter.Container, _resultContractType);
+
+            var instance = (TResult)_instanceGetter.GetInstance(_resultConcreteType, default, _context);
 
             if (instance is null)
                 throw new InvalidOperationException("Factory returned a null instance.");
 
-            if (_spawnedInstancesSet.Contains(instance) || _despawnedInstancesSet.Contains(instance))
+            if (_spawnedInstancesSet.Contains(instance) || !_despawnedInstancesSet.Add(instance))
                 throw new InvalidOperationException("Instance is already in the pool.");
 
             _despawnedInstances.Add(instance);
-            _despawnedInstancesSet.Add(instance);
-            
             Reset(instance);
             TrySetActiveForGameObject(instance, false);
-
-            return instance;
         }
 
         private void TrySetActiveForGameObject(TResult instance, bool active)
         {
-            if (WithoutGameObjectActivation)
+            if (!_canContainUnityObjects || WithoutGameObjectActivation)
                 return;
 
             if (instance is GameObject gameObject)
@@ -151,13 +152,9 @@ namespace Uniject
             if (instance == null)
                 throw new ArgumentNullException(nameof(instance), "Despawning instance can not be a null.");
                 
-            if (!_spawnedInstancesSet.Contains(instance))
+            if (!_spawnedInstancesSet.Remove(instance))
                 throw new InvalidOperationException("Despawning instance is not from the pool.");
 
-            if (_despawnedInstancesSet.Contains(instance))
-                throw new InvalidOperationException("Despawning instance is already in the pool.");
-
-            _spawnedInstancesSet.Remove(instance);
             _despawnedInstances.Add(instance);
             _despawnedInstancesSet.Add(instance);
             
@@ -185,25 +182,25 @@ namespace Uniject
 
         protected virtual void Reset(TResult instance) { }
 
-        override public void Clear()
+        private static void DestroyInstance(TResult instance)
         {
-            foreach (var instance in _spawnedInstancesSet)
+            if (instance is Component component)
+                UnityEngine.Object.Destroy(component.gameObject);
+            else if (instance is UnityEngine.Object unityObject)
+                UnityEngine.Object.Destroy(unityObject);
+        }
+
+        public override void Clear()
+        {
+            if (_canContainUnityObjects)
             {
-                if (instance is Component component)
-                    UnityEngine.Object.Destroy(component.gameObject);
-                else if (instance is UnityEngine.Object unityObject)
-                    UnityEngine.Object.Destroy(unityObject);
+                foreach (var instance in _spawnedInstancesSet)
+                    DestroyInstance(instance);
+
+                foreach (var instance in _despawnedInstances)
+                    DestroyInstance(instance);
             }
 
-            foreach (var instance in _despawnedInstances)
-            {
-                if (instance is Component component)
-                    UnityEngine.Object.Destroy(component.gameObject);
-                else if (instance is UnityEngine.Object unityObject)
-                    UnityEngine.Object.Destroy(unityObject);
-            }
-
-            _spawnedInstancesSet.Clear();
             _spawnedInstancesSet.Clear();
             _despawnedInstances.Clear();
             _despawnedInstancesSet.Clear();

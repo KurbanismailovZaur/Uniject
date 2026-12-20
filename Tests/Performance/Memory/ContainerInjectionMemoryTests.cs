@@ -8,13 +8,19 @@ namespace Uniject.Tests.Performance.Memory
 {
     public class ContainerInjectionMemoryTests
     {
+#if UNIJECT_DISABLE_BAKING
+        private const bool Baked = false;
+#else
+        private const bool Baked = true;
+#endif
+
         [Test, Performance]
         public void Inject_WithCachedDependencies_AfterWarmup([Values(0, 1, 3, 10)] int dependencyCount)
         {
             using var container = new Container();
             container.Bind<Dependency>().FromInstance(new Dependency());
             var target = CreateInjectionTarget(dependencyCount);
-            AllocationMeasurement.Run("Inject", () => container.Inject(target), expectZero: dependencyCount == 0);
+            AllocationMeasurement.Run("Inject", () => container.Inject(target), expectZero: dependencyCount == 0 || Baked);
         }
 
         [Test, Performance]
@@ -25,7 +31,7 @@ namespace Uniject.Tests.Performance.Memory
             container.Bind<Dependency>().FromInstance(dependency);
             var target = new InjectionTarget();
             AllocationMeasurement.Run("DirectMethod", () => target.Construct(dependency), expectZero: true);
-            AllocationMeasurement.Run("Inject.OneDependency", () => container.Inject(target));
+            AllocationMeasurement.Run("Inject.OneDependency", () => container.Inject(target), expectZero: Baked);
             Assert.That(target.Dependency, Is.SameAs(dependency));
         }
 
@@ -36,7 +42,7 @@ namespace Uniject.Tests.Performance.Memory
             var dependency = new Dependency();
             container.Bind<Dependency>().FromInstance(dependency);
             var target = new InheritedInjectionTarget();
-            AllocationMeasurement.Run("Inject.Inherited", () => container.Inject(target));
+            AllocationMeasurement.Run("Inject.Inherited", () => container.Inject(target), expectZero: Baked);
             Assert.That(target.Dependency, Is.SameAs(dependency));
         }
 
@@ -59,7 +65,8 @@ namespace Uniject.Tests.Performance.Memory
             var targets = new object[objectCount];
             for (var i = 0; i < targets.Length; i++) targets[i] = new InjectionTarget();
             IEnumerable<object> enumerable = list ? new List<object>(targets) : targets;
-            AllocationMeasurement.Run("Inject.PerTarget", () => container.Inject(enumerable), operationsPerIteration: objectCount);
+            AllocationMeasurement.Run("Inject.PerTarget", () => container.Inject(enumerable), operationsPerIteration: objectCount,
+                expectZero: Baked);
             foreach (InjectionTarget target in targets) Assert.That(target.Dependency, Is.SameAs(dependency));
         }
 
@@ -85,7 +92,7 @@ namespace Uniject.Tests.Performance.Memory
                 {
                     container = new Container();
                     container.AddToInjectionQueue(targets);
-                }, cleanUp: () => container?.Dispose(), iterations: 1);
+                }, cleanUp: () => container?.Dispose(), iterations: 1, expectZero: true);
         }
     }
 }

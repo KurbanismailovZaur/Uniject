@@ -15,16 +15,15 @@ namespace Uniject.Lifecycle
             if (tickable == null)
                 throw new ArgumentNullException(nameof(tickable));
 
-            if (_tickablesPendingRemove.Remove(tickable))
+            if (_isTicking && _tickablesPendingRemove.Remove(tickable))
                 return;
 
-            if (_tickables.Contains(tickable) || _tickablesPendingAdd.Contains(tickable))
-                throw new ArgumentException($"Tickable is already registered.", nameof(tickable));
+            var added = _isTicking
+                ? !_tickables.Contains(tickable) && _tickablesPendingAdd.Add(tickable)
+                : _tickables.Add(tickable);
 
-            if (_isTicking)
-                _tickablesPendingAdd.Add(tickable);
-            else
-                _tickables.Add(tickable);
+            if (!added)
+                throw new ArgumentException("Tickable is already registered.", nameof(tickable));
         }
 
         public void Unregister(T tickable)
@@ -32,16 +31,15 @@ namespace Uniject.Lifecycle
             if (tickable == null)
                 throw new ArgumentNullException(nameof(tickable));
 
-            if (_tickablesPendingAdd.Remove(tickable))
+            if (_isTicking && _tickablesPendingAdd.Remove(tickable))
                 return;
 
-            if (!_tickables.Contains(tickable) || _tickablesPendingRemove.Contains(tickable))
-                throw new ArgumentException($"Tickable is not registered.", nameof(tickable));
+            var removed = _isTicking
+                ? _tickables.Contains(tickable) && _tickablesPendingRemove.Add(tickable)
+                : _tickables.Remove(tickable);
 
-            if (_isTicking)
-                _tickablesPendingRemove.Add(tickable);
-            else
-                _tickables.Remove(tickable);
+            if (!removed)
+                throw new ArgumentException("Tickable is not registered.", nameof(tickable));
         }
 
         internal bool CanRegister(T tickable)

@@ -41,10 +41,26 @@ namespace Uniject.Contexts
 
             IsInstalled = true;
 
-            var installers = _useSiblingInstallers ? (IList<MonoInstaller>)GetComponents<MonoInstaller>() : _installers;
-            
-            foreach (var installer in installers)
-                installer.Install(Container);               
+            if (_useSiblingInstallers)
+            {
+                var pool = StaticCollections.collectionPool;
+                var installers = pool.SpawnList<MonoInstaller>();
+                try
+                {
+                    GetComponents(installers);
+                    foreach (var installer in installers)
+                        installer.Install(Container);
+                }
+                finally
+                {
+                    pool.DespawnList(installers);
+                }
+            }
+            else
+            {
+                foreach (var installer in _installers)
+                    installer.Install(Container);
+            }
 
             if (_injectInAllContextGameObjects)
                 InjectInAllContextGameObjects();
@@ -70,51 +86,92 @@ namespace Uniject.Contexts
             if (rootGameObjects == null)
                 throw new ArgumentNullException(nameof(rootGameObjects));
 
-            var injectTargets = StaticCollections.collectionPool.SpawnList<MonoBehaviour>();
-            var monoBehaviours = StaticCollections.collectionPool.SpawnList<MonoBehaviour>();
-            var pendingTransforms = StaticCollections.collectionPool.SpawnStack<Transform>();
-
-            foreach (var rootGameObject in rootGameObjects)
-            {
-                if (rootGameObject == null)
-                    continue;
-
-                pendingTransforms.Push(rootGameObject.transform);
-
-                while (pendingTransforms.Count > 0)
-                {
-                    var currentTransform = pendingTransforms.Pop();
-
-                    if (currentTransform == null)
-                        continue;
-
-                    if (currentTransform != allowedGameObjectContextRoot &&
-                        currentTransform.TryGetComponent<GameObjectContext>(out _))
-                    {
-                        continue;
-                    }
-
-                    monoBehaviours.Clear();
-                    currentTransform.GetComponents(monoBehaviours);
-                    injectTargets.AddRange(monoBehaviours);
-
-                    for (var i = currentTransform.childCount - 1; i >= 0; i--)
-                        pendingTransforms.Push(currentTransform.GetChild(i));
-                }
-            }
-
-            StaticCollections.collectionPool.DespawnStack(pendingTransforms);
-            StaticCollections.collectionPool.DespawnList(monoBehaviours);
-
+            var pool = StaticCollections.collectionPool;
+            var targets = pool.SpawnList<MonoBehaviour>();
             try
             {
-                foreach (var target in injectTargets)
-                    Container.AddToInjectionQueue(target);
+                for (var i = 0; i < rootGameObjects.Count; i++)
+                {
+                    var root = rootGameObjects[i];
+                    if (root == null)
+                        continue;
+
+                    var rootTransform = root.transform;
+                    if (rootTransform != allowedGameObjectContextRoot && root.TryGetComponent<GameObjectContext>(out _))
+                        continue;
+
+                    if (rootTransform.childCount == 0)
+                    {
+                        root.GetComponents(targets);
+                        Enqueue(targets);
+                    }
+                    else
+                        EnqueueBranch(rootTransform, targets);
+                }
             }
             finally
             {
-                StaticCollections.collectionPool.DespawnList(injectTargets);
+                pool.DespawnList(targets);
             }
+        }
+
+        private static bool HasNestedContext(List<MonoBehaviour> targets, Transform allowedRoot)
+        {
+            foreach (var target in targets)
+            {
+                if (target is GameObjectContext context && context.transform != allowedRoot)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private void EnqueueBranch(Transform root, List<MonoBehaviour> targets)
+        {
+            var pool = StaticCollections.collectionPool;
+            var pending = pool.SpawnStack<Transform>();
+            try
+            {
+                pending.Push(root);
+                var canBatch = true;
+                while (pending.TryPop(out var current))
+                {
+                    if (current != root && current.TryGetComponent<GameObjectContext>(out _))
+                        continue;
+
+                    // У узких ветвей проверяем границы до обхода дочерних объектов.
+                    // У широких дешевле получить весь список одним вызовом Unity.
+                    if (canBatch && current.childCount > 1)
+                    {
+                        current.GetComponentsInChildren(true, targets);
+                        if (!HasNestedContext(targets, root))
+                        {
+                            Enqueue(targets);
+                            continue;
+                        }
+
+                        // Второй полный обход поддеревьев здесь дал бы квадратичную
+                        // сложность, если граница контекста находится глубоко внизу.
+                        canBatch = false;
+                    }
+
+                    current.GetComponents(targets);
+                    Enqueue(targets);
+                    for (var i = current.childCount - 1; i >= 0; i--)
+                        pending.Push(current.GetChild(i));
+                }
+            }
+            finally
+            {
+                pool.DespawnStack(pending);
+            }
+        }
+
+        private void Enqueue(List<MonoBehaviour> targets)
+        {
+            Container.ReserveInjectionQueue(targets.Count);
+            foreach (var target in targets)
+                Container.AddToInjectionQueue(target);
         }
 
         public virtual void Build()

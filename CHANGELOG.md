@@ -4,12 +4,24 @@ All notable changes to Uniject are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Automatic reflection baking for supported constructors and injection methods during Unity script compilation. Set `UNIJECT_DISABLE_BAKING` and recompile to use reflection throughout.
+- Tests for generated calls, reflection fallback, reentrant resolution, Player stripping, first use and steady-state allocations.
+
 ### Fixed
+
+- A missing local binding in a subcontainer can no longer recursively enter its own parent binding. The circular dependency is reported and the container can retry after the error.
+- Removing an equivalent multicast handler from `SignalBus` no longer leaves an empty delegate on Mono.
 
 - `[Inject]` now survives managed code stripping on Medium and High levels. Since Unity 6.6, UnityLinker kept the marked members but removed the attribute itself, so IL2CPP builds skipped inject methods without an error and ignored `[Inject]` when choosing a constructor. `[Inject]` stays optional on constructors and guarantees that a marked constructor is kept.
 - `SignalBus` and `SceneLoader` constructors are marked with `[Inject]`, so `SignalBusInstaller` and `SceneLoaderInstaller` work on Medium and High stripping levels.
 
 ### Changed
+
+- The minimum supported Editor is Unity 6.7 (6000.7.0f1). The Editor postprocessor uses `com.unity.nuget.mono-cecil` 1.11.6.
+- Cached resolution, registration, eager initialization, injection queues and disposal allocate fewer temporary objects. `InjectContext.ParameterInfo` is retrieved on first use from cached metadata.
+- Context scans use Unity hierarchy queries while respecting nested context boundaries. Tick dispatch uses a struct enumerator. Collection rentals, object pools and repeated signal subscriptions reuse more of their storage.
 
 - The exception for a type without a public constructor suggests marking the constructor with `[Inject]`, because code stripping is a common cause.
 

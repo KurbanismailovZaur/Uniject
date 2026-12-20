@@ -11,8 +11,7 @@ namespace Uniject.Bindings
 
         public BindingToTypeAsBuilder FromConstructor()
         {
-            _binding.ConfigureInstanceGetter(new InstanceGetterFromConstructor(_container));
-            return new (_container, _binding);
+            return UseConstructor(_binding.ConcreteType);
         }
 
         public BindingToTypeAsBuilder FromMethod<TResult>(Func<InjectContext, TResult> method)
@@ -80,35 +79,35 @@ namespace Uniject.Bindings
         public BindingToTypeWithGameObjectNameBuilder FromComponentInNewPrefab(GameObject prefab)
         {
             _binding.ConfigureInstanceGetter(
-                new InstanceGetterFromComponentInNewPrefab(_container, prefab, _binding.ConcreteType));
+                new InstanceGetterFromComponentInNewPrefab(_container, prefab, _binding.ConcreteType), needsPlacement: true);
             return new (_container, _binding);
         }
 
         public BindingToTypeWithGameObjectNameBuilder FromComponentInNewPrefab(Component prefab)
         {
             _binding.ConfigureInstanceGetter(
-                new InstanceGetterFromComponentInNewPrefab(_container, prefab, _binding.ConcreteType));
+                new InstanceGetterFromComponentInNewPrefab(_container, prefab, _binding.ConcreteType), needsPlacement: true);
             return new (_container, _binding);
         }
 
         public BindingToTypeWithGameObjectNameBuilder FromNewComponentOnNewPrefab(GameObject prefab)
         {
             _binding.ConfigureInstanceGetter(
-                new InstanceGetterFromNewComponentOnNewPrefab(_container, prefab, _binding.ConcreteType));
+                new InstanceGetterFromNewComponentOnNewPrefab(_container, prefab, _binding.ConcreteType), needsPlacement: true);
             return new (_container, _binding);
         }
 
         public BindingToTypeWithGameObjectNameBuilder FromNewComponentOnNewPrefab(Component prefab)
         {
             _binding.ConfigureInstanceGetter(
-                new InstanceGetterFromNewComponentOnNewPrefab(_container, prefab, _binding.ConcreteType));
+                new InstanceGetterFromNewComponentOnNewPrefab(_container, prefab, _binding.ConcreteType), needsPlacement: true);
             return new (_container, _binding);
         }
 
         public BindingToTypeWithGameObjectNameBuilder FromNewComponentOnNewGameObject()
         {
             _binding.ConfigureInstanceGetter(
-                new InstanceGetterFromNewComponentOnNewGameObject(_container, _binding.ConcreteType));
+                new InstanceGetterFromNewComponentOnNewGameObject(_container, _binding.ConcreteType), needsPlacement: true);
             return new (_container, _binding);
         }
 
@@ -125,9 +124,9 @@ namespace Uniject.Bindings
             return new (_container, _binding);
         }
 
-        public BindingToTypeNonLazyBuilder AsTransient() => FromConstructor().AsTransient();
+        public BindingToTypeNonLazyBuilder AsTransient() => UseTransientConstructor(_binding.ConcreteType);
 
-        public BindingToTypeCachedBuilder AsCached() => FromConstructor().AsCached();
+        public BindingToTypeCachedBuilder AsCached() => UseCachedConstructor(_binding.ConcreteType);
         
         public BindingToTypeAsEntryPointBuilder NonLazy() => AsTransient().NonLazy();
 

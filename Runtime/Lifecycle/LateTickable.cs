@@ -4,13 +4,16 @@ namespace Uniject.Lifecycle
     {
         public override void Tick()
         {
+            if (_tickables.Count == 0)
+                return;
+
             _isTicking = true;
 
             try
             {
                 foreach (var tickable in _tickables)
                 {
-                    if (!_tickablesPendingRemove.Contains(tickable))
+                    if (_tickablesPendingRemove.Count == 0 || !_tickablesPendingRemove.Contains(tickable))
                         tickable.LateTick();
                 }
             }

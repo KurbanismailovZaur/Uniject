@@ -2,6 +2,7 @@ using UnityEngine;
 
 namespace Uniject
 {
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // Пул пересоздаётся в Reset.
     internal static class StaticCollections
     {
         internal static CollectionPool collectionPool = new();

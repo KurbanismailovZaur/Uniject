@@ -27,17 +27,21 @@ namespace Uniject.Bindings
 
         public BindingToTypeAsBuilder FromConstructor()
         {
-            return To(_binding.ContractType).FromConstructor();
+            return UseConstructor(_binding.ContractType);
         }
 
         public BindingToTypeAsBuilder FromMethod<TResult>(Func<InjectContext, TResult> method)
         {
-            return To(_binding.ContractType).FromMethod(method);
+            _binding.ConfigureConcreteType(_binding.ContractType);
+            _binding.ConfigureInstanceGetter(new InstanceGetterFromMethod<TResult>(_container, method));
+            return new BindingToTypeAsBuilder(_container, _binding);
         }
 
         public BindingToTypeAsBuilder FromInstance(object instance)
         {
-            return To(_binding.ContractType).FromInstance(instance);
+            _binding.ConfigureConcreteType(_binding.ContractType);
+            _binding.ConfigureInstanceGetter(new InstanceGetterFromInstance(_container, instance, _binding.ContractType));
+            return new BindingToTypeAsBuilder(_container, _binding);
         }
 
         public BindingToTypeAsBuilder FromNewComponentOn(GameObject gameObject)
@@ -105,9 +109,9 @@ namespace Uniject.Bindings
             return To(_binding.ContractType).FromSubcontainerResolve();
         }
 
-        public BindingToTypeNonLazyBuilder AsTransient() => FromConstructor().AsTransient();
+        public BindingToTypeNonLazyBuilder AsTransient() => UseTransientConstructor(_binding.ContractType);
 
-        public BindingToTypeCachedBuilder AsCached() => FromConstructor().AsCached();
+        public BindingToTypeCachedBuilder AsCached() => UseCachedConstructor(_binding.ContractType);
         
         public BindingToTypeAsEntryPointBuilder NonLazy() => AsTransient().NonLazy();
 
@@ -130,12 +134,23 @@ namespace Uniject.Bindings
             return new BindingToTypeFromBuilder(_container, _binding);
         }
 
-        public BindingToTypeFromBuilder To<TConcrete>() where TConcrete : TContract => To(typeof(TConcrete));
+        public BindingToTypeFromBuilder To<TConcrete>() where TConcrete : TContract
+        {
+            if (_binding.ContractType != typeof(TContract))
+                return To(typeof(TConcrete));
 
-        public BindingToTypeAsBuilder FromConstructor() => To<TContract>().FromConstructor();
+            _binding.ConfigureConcreteType(typeof(TConcrete));
+            return new BindingToTypeFromBuilder(_container, _binding);
+        }
 
-        public BindingToTypeAsBuilder FromMethod(Func<InjectContext, TContract> method) =>
-            To<TContract>().FromMethod(method);
+        public BindingToTypeAsBuilder FromConstructor() => UseConstructor(typeof(TContract));
+
+        public BindingToTypeAsBuilder FromMethod(Func<InjectContext, TContract> method)
+        {
+            _binding.ConfigureConcreteType(typeof(TContract));
+            _binding.ConfigureInstanceGetter(new InstanceGetterFromMethod<TContract>(_container, method));
+            return new BindingToTypeAsBuilder(_container, _binding);
+        }
 
         public BindingToTypeAsBuilder FromResolveGetter<TResolve>(Func<TResolve, TContract> getter)
         {
@@ -145,7 +160,12 @@ namespace Uniject.Bindings
             return new BindingToTypeAsBuilder(_container, _binding);
         }
 
-        public BindingToTypeAsBuilder FromInstance(TContract instance) => To<TContract>().FromInstance(instance);
+        public BindingToTypeAsBuilder FromInstance(TContract instance)
+        {
+            _binding.ConfigureConcreteType(typeof(TContract));
+            _binding.ConfigureInstanceGetter(new InstanceGetterFromInstance(_container, instance, typeof(TContract)));
+            return new BindingToTypeAsBuilder(_container, _binding);
+        }
 
         public BindingToTypeAsBuilder FromNewComponentOn(GameObject gameObject) => To<TContract>().FromNewComponentOn(gameObject);
 
@@ -176,9 +196,9 @@ namespace Uniject.Bindings
             return To(_binding.ContractType).FromSubcontainerResolve();
         }
 
-        public BindingToTypeNonLazyBuilder AsTransient() => FromConstructor().AsTransient();
+        public BindingToTypeNonLazyBuilder AsTransient() => UseTransientConstructor(_binding.ContractType);
 
-        public BindingToTypeCachedBuilder AsCached() => FromConstructor().AsCached();
+        public BindingToTypeCachedBuilder AsCached() => UseCachedConstructor(_binding.ContractType);
         
         public BindingToTypeAsEntryPointBuilder NonLazy() => AsTransient().NonLazy();
 

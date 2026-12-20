@@ -1,68 +1,56 @@
 using System;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using Uniject.Reflection;
 
 namespace Uniject
 {
     public readonly struct InjectContext
     {
+        private readonly int _position;
+
         public Container Container { get; }
         public Type ContractType { get; }
         public Type ConsumerType { get; }
         public object ConsumerInstance { get; }
-        public ParameterInfo ParameterInfo { get; }
+        // Сгенерированному коду достаточно типа и позиции. Полные метаданные
+        // нужны, только когда источник действительно читает ParameterInfo.
+        public ParameterInfo ParameterInfo
+        {
+            get
+            {
+                if (ConsumerType == null)
+                    return null;
 
+                var parameters = ConsumerInstance == null
+                    ? ReflectionCache.GetConstructorInjectionData(ConsumerType).parametersInfo
+                    : ReflectionCache.GetMethodInjectionData(ConsumerType).parametersInfo;
+                return parameters[_position];
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal InjectContext(
             Container container,
             Type contractType,
             Type consumerType = null,
             object consumerInstance = null,
-            ParameterInfo parameterInfo = null)
+            int position = 0)
         {
             Container = container ?? throw new ArgumentNullException(nameof(container));
             ContractType = contractType ?? throw new ArgumentNullException(nameof(contractType));
             ConsumerType = consumerType;
             ConsumerInstance = consumerInstance;
-            ParameterInfo = parameterInfo;
+            _position = position;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static InjectContext CreateRoot(Container container, Type contractType) =>
             new(container, contractType);
 
-        internal static InjectContext CreateForConstructorParameter(
-            Container container,
-            ParameterInfo parameterInfo,
-            Type consumerType)
-        {
-            if (parameterInfo == null)
-                throw new ArgumentNullException(nameof(parameterInfo));
-
-            if (consumerType == null)
-                throw new ArgumentNullException(nameof(consumerType));
-
-            return new InjectContext(container, parameterInfo.ParameterType, consumerType, null, parameterInfo);
-        }
-
-        internal static InjectContext CreateForMethodParameter(
-            Container container,
-            ParameterInfo parameterInfo,
-            object consumerInstance)
-        {
-            if (parameterInfo == null)
-                throw new ArgumentNullException(nameof(parameterInfo));
-
-            if (consumerInstance == null)
-                throw new ArgumentNullException(nameof(consumerInstance));
-
-            return new InjectContext(
-                container,
-                parameterInfo.ParameterType,
-                consumerInstance.GetType(),
-                consumerInstance,
-                parameterInfo);
-        }
-
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal InjectContext WithContainer(Container container) =>
-            new(container, ContractType, ConsumerType, ConsumerInstance, ParameterInfo);
+            new(container, ContractType, ConsumerType, ConsumerInstance, _position);
 
         internal void EnsureIsValid(string parameterName)
         {

@@ -5,13 +5,30 @@ namespace Uniject.Bindings.Factories
 {
     public class BindingToFactory<TResult, TFactory> : Binding where TFactory : Factory<TResult>, new()
     {
-        public InstanceGetter InstanceGetter { get; set; }
+        private InstanceGetter _instanceGetter;
+        private bool _hasSource;
+
+        public InstanceGetter InstanceGetter
+        {
+            get
+            {
+                if (!_hasSource)
+                    InstanceGetter = new InstanceGetterFromConstructor(Container);
+
+                return _instanceGetter;
+            }
+            set
+            {
+                _hasSource = true;
+                _instanceGetter = value;
+            }
+        }
+
         public Type ResultContractType { get; set; }
         public Type ResultConcreteType { get; set; }
 
         public BindingToFactory(Container container, Type resultType, Type factoryType) : base(container, factoryType)
         {
-            InstanceGetter = new InstanceGetterFromConstructor(container);
             ResultContractType = resultType;
             ResultConcreteType = resultType;
         }

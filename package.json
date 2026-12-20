@@ -11,7 +11,7 @@
   "description": "Uniject is a dependency injection framework for Unity inspired by Zenject. It allows you to easily manage dependencies and improve the modularity of your code.",
   "category": "Tools",
   "documentationUrl": "https://app.notion.com/p/mashabela/Uniject-37ab35befbee80188725c8957681e308",
-  "unity": "6000.0",
+  "unity": "6000.7",
   "unityRelease": "0f1",
   "samples": [
     {
@@ -21,6 +21,7 @@
     }
   ],
   "dependencies": {
+    "com.unity.nuget.mono-cecil": "1.11.6",
     "com.unity.test-framework": "1.6.0",
     "com.unity.test-framework.performance": "3.2.0"
   }

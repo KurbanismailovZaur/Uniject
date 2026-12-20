@@ -22,32 +22,21 @@ namespace Uniject.InstanceGetters
             CreateOptions createOptions,
             InjectContext context)
         {
-            var visitedTransforms = new HashSet<Transform>();
-            var checkedContexts = new List<string>();
+            var hierarchy = context.Container.GetSelfAndParents();
             var hasContext = false;
-
-            foreach (var currentContainer in context.Container.GetSelfAndParents())
+            foreach (var owner in hierarchy)
             {
-                var currentContext = currentContainer.Context;
-
-                if (ReferenceEquals(currentContext, null))
+                var current = owner.Context;
+                if (current is null)
                     continue;
 
-                if (currentContext == null)
+                if (current == null)
                     throw new InvalidOperationException(
                         $"{nameof(InstanceGetterFromComponentInHierarchy)} encountered a destroyed Context " +
                         "in the binding owner's container hierarchy.");
 
                 hasContext = true;
-                checkedContexts.Add(
-                    $"{currentContext.GetType().Name} on GameObject '{currentContext.gameObject.name}'");
-
-                var component = FindInContext(
-                    currentContext,
-                    currentContainer,
-                    concreteType,
-                    visitedTransforms);
-
+                var component = FindInContext(current, owner, concreteType);
                 if (component != null)
                     return component;
             }
@@ -57,175 +46,114 @@ namespace Uniject.InstanceGetters
                     $"{nameof(InstanceGetterFromComponentInHierarchy)} requires a live GameObjectContext " +
                     "or SceneContext in the binding owner's container hierarchy.");
 
+            var checkedContexts = new List<string>();
+            foreach (var owner in hierarchy)
+            {
+                if (owner.Context != null)
+                    checkedContexts.Add($"{owner.Context.GetType().Name} on GameObject '{owner.Context.gameObject.name}'");
+            }
+
             throw new InvalidOperationException(
                 $"{nameof(InstanceGetterFromComponentInHierarchy)} could not find a component assignable to type " +
                 $"{concreteType}. Checked contexts: {string.Join(" -> ", checkedContexts)}.");
         }
 
-        private static Component FindInContext(
-            Context context,
-            Container container,
-            Type concreteType,
-            HashSet<Transform> visitedTransforms)
+        private static Component FindInContext(Context context, Container owner, Type type)
         {
-            if (context is GameObjectContext gameObjectContext)
+            if (context is GameObjectContext)
             {
-                var component = FindFromRoot(
-                    gameObjectContext.transform,
-                    concreteType,
-                    container,
-                    visitedTransforms);
-
-                return component != null
-                    ? component
-                    : FindFromRoot(
-                        container.ParentTransformForGameObjects,
-                        concreteType,
-                        container,
-                        visitedTransforms);
+                var result = FindFromRoot(context.transform, type, owner);
+                if (result != null)
+                    return result;
             }
-
-            if (context is SceneContext sceneContext)
+            else if (context is SceneContext)
             {
-                var scene = sceneContext.gameObject.scene;
-
+                var scene = context.gameObject.scene;
                 if (!scene.IsValid() || !scene.isLoaded)
                     throw new InvalidOperationException(
                         $"{nameof(InstanceGetterFromComponentInHierarchy)} cannot search " +
-                        $"{sceneContext.GetType().Name} because its Scene is invalid or not loaded.");
+                        $"{context.GetType().Name} because its Scene is invalid or not loaded.");
 
-                foreach (var rootGameObject in scene.GetRootGameObjects())
+                var pool = StaticCollections.collectionPool;
+                var roots = pool.SpawnList<GameObject>();
+                try
                 {
-                    var component = FindFromRoot(
-                        rootGameObject.transform,
-                        concreteType,
-                        container,
-                        visitedTransforms);
-
-                    if (component != null)
-                        return component;
+                    scene.GetRootGameObjects(roots);
+                    foreach (var root in roots)
+                    {
+                        var result = FindFromRoot(root.transform, type, owner);
+                        if (result != null)
+                            return result;
+                    }
                 }
-
-                return FindFromRoot(
-                    container.ParentTransformForGameObjects,
-                    concreteType,
-                    container,
-                    visitedTransforms);
+                finally
+                {
+                    pool.DespawnList(roots);
+                }
             }
+            else
+                throw new InvalidOperationException(
+                    $"{nameof(InstanceGetterFromComponentInHierarchy)} does not support Context type " +
+                    $"{context.GetType()}. Only GameObjectContext and SceneContext are supported.");
 
-            throw new InvalidOperationException(
-                $"{nameof(InstanceGetterFromComponentInHierarchy)} does not support Context type " +
-                $"{context.GetType()}. Only GameObjectContext and SceneContext are supported.");
+            return FindFromRoot(owner.ParentTransformForGameObjects, type, owner);
         }
 
-        private static Component FindFromRoot(Transform root, Type concreteType, Container contextContainer, HashSet<Transform> visitedTransforms)
+        private static Component FindFromRoot(Transform root, Type type, Container owner)
         {
-            if (root == null || visitedTransforms.Contains(root))
+            if (root == null)
+                return null;
+
+            // Unity ищет в глубину. Достаточно проверить границы на пути к первому совпадению.
+            var candidate = root.GetComponentInChildren(type, true);
+            if (candidate == null)
                 return null;
 
             var pool = StaticCollections.collectionPool;
             var contexts = pool.SpawnList<Context>();
-            Stack<Transform> pendingTransforms = null;
-
             try
             {
-                if (IsInsideLogicalDescendantContext(root, contextContainer, contexts))
+                candidate.GetComponentsInParent(true, contexts);
+                if (!HasLogicalDescendantContext(owner, contexts))
+                    return candidate.gameObject.TryGetComponent(type, out var first) ? first : null;
+
+                // Первое совпадение скрыто дочерним контейнером. Проверяем оставшиеся ветви.
+                root.GetComponentsInParent(true, contexts);
+                if (HasLogicalDescendantContext(owner, contexts))
                     return null;
 
-                if (visitedTransforms.Count == 0)
+                var pending = pool.SpawnStack<Transform>();
+                try
                 {
-                    // Частый случай: компонент находится прямо на корне.
-                    if (root.TryGetComponent(concreteType, out var rootComponent))
-                        return rootComponent;
-
-                    // Проверяем структуру одним native-обходом.
-                    root.GetComponentsInChildren<Context>(true, contexts);
-
-                    var hasNestedContext = false;
-
-                    foreach (var foundContext in contexts)
+                    pending.Push(root);
+                    while (pending.TryPop(out var current))
                     {
-                        if (foundContext != null && foundContext.transform != root)
-                        {
-                            hasNestedContext = true;
-                            break;
-                        }
-                    }
+                        current.GetComponents(contexts);
+                        if (HasLogicalDescendantContext(owner, contexts))
+                            continue;
 
-                    if (!hasNestedContext)
-                    {
-                        var candidate = root.GetComponentInChildren(concreteType, true);
+                        if (current.TryGetComponent(type, out var component))
+                            return component;
 
-                        // Сохраняем выбор компонента на найденном GameObject
-                        // через тот же локальный API, который использует текущий DFS.
-                        if (candidate != null &&
-                            candidate.gameObject.TryGetComponent(
-                                concreteType, out var resolvedComponent))
-                        {
-                            return resolvedComponent;
-                        }
+                        for (var i = current.childCount - 1; i >= 0; i--)
+                            pending.Push(current.GetChild(i));
                     }
                 }
-
-                // Далее существующий DFS.
-
-                pendingTransforms = pool.SpawnStack<Transform>();
-                pendingTransforms.Push(root);
-
-                while (pendingTransforms.Count > 0)
+                finally
                 {
-                    var currentTransform = pendingTransforms.Pop();
-
-                    if (currentTransform == null || !visitedTransforms.Add(currentTransform))
-                        continue;
-
-                    var gameObject = currentTransform.gameObject;
-
-                    if (HasLogicalDescendantContext(gameObject, contextContainer, contexts))
-                        continue;
-
-                    if (gameObject.TryGetComponent(concreteType, out var component))
-                        return component;
-
-                    for (var i = currentTransform.childCount - 1; i >= 0; i--)
-                        pendingTransforms.Push(currentTransform.GetChild(i));
+                    pool.DespawnStack(pending);
                 }
-
-                return null;
             }
             finally
             {
-                if (pendingTransforms != null)
-                    pool.DespawnStack(pendingTransforms);
-
                 pool.DespawnList(contexts);
             }
+
+            return null;
         }
 
-        private static bool IsInsideLogicalDescendantContext(Transform transform, Container contextContainer, List<Context> contexts)
+        private static bool HasLogicalDescendantContext(Container contextContainer, List<Context> contexts)
         {
-            var currentTransform = transform;
-
-            while (currentTransform != null)
-            {
-                if (HasLogicalDescendantContext(
-                        currentTransform.gameObject,
-                        contextContainer,
-                        contexts))
-                {
-                    return true;
-                }
-
-                currentTransform = currentTransform.parent;
-            }
-
-            return false;
-        }
-
-        private static bool HasLogicalDescendantContext(GameObject gameObject, Container contextContainer, List<Context> contexts)
-        {
-            gameObject.GetComponents(contexts);
-
             foreach (var context in contexts)
             {
                 if (context == null || context.Container == null)

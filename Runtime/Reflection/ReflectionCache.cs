@@ -6,12 +6,70 @@ using UnityEngine;
 
 namespace Uniject.Reflection
 {
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] // Только метаданные и статические делегаты.
     public static class ReflectionCache
     {
         private static readonly Dictionary<Type, ConstructorInjectionData> _constructors = new();
-
         private static readonly Dictionary<Type, MethodInjectionData> _methods = new();
 
+        // В горячем пути нужны только делегаты. Для типов без [Inject] сохраняем null.
+        // Метаданные заполняем отдельно, при рефлексии или запросе ParameterInfo.
+        private static readonly Dictionary<Type, Func<InjectionArguments, object>> _constructorInvokers = new();
+        private static readonly Dictionary<Type, Func<InjectionArguments, object>> _methodInvokers = new();
+
+        internal static Func<InjectionArguments, object> GetConstructorInvoker(Type concreteType)
+        {
+            if (concreteType == null)
+                throw new ArgumentNullException(nameof(concreteType));
+
+            if (_constructorInvokers.TryGetValue(concreteType, out var cached))
+                return cached;
+
+            var invoker = FindInvoker(concreteType, "<Uniject>New");
+            if (invoker == null)
+                invoker = Reflect(GetConstructorInjectionData(concreteType));
+
+            return _constructorInvokers[concreteType] = invoker;
+        }
+
+        internal static Func<InjectionArguments, object> GetMethodInvoker(Type concreteType)
+        {
+            if (_methodInvokers.TryGetValue(concreteType, out var cached))
+                return cached;
+
+            var invoker = FindInvoker(concreteType, "<Uniject>Inject");
+            if (invoker == null)
+            {
+                var data = GetMethodInjectionData(concreteType);
+                if (data.hasInjectMethod)
+                {
+                    var owner = data.methodInfo.DeclaringType;
+                    invoker = owner == concreteType ? Reflect(data) : GetMethodInvoker(owner);
+                }
+            }
+
+            return _methodInvokers[concreteType] = invoker;
+        }
+
+        private static Func<InjectionArguments, object> Reflect(ConstructorInjectionData data) =>
+            arguments => data.constructorInfo.Invoke(arguments.ToArray(data.parametersInfo));
+
+        private static Func<InjectionArguments, object> Reflect(MethodInjectionData data) =>
+            arguments => data.methodInfo.Invoke(arguments.Target, arguments.ToArray(data.parametersInfo));
+
+        private static Func<InjectionArguments, object> FindInvoker(Type owner, string name)
+        {
+#if UNIJECT_DISABLE_BAKING
+            return null;
+#else
+            if (owner.ContainsGenericParameters)
+                return null;
+
+            const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+            var method = owner.GetMethod(name, flags);
+            return (Func<InjectionArguments, object>)method?.CreateDelegate(typeof(Func<InjectionArguments, object>));
+#endif
+        }
 
         public static ConstructorInjectionData GetConstructorInjectionData(Type concreteType)
         {
@@ -75,10 +133,12 @@ namespace Uniject.Reflection
             if (_methods.TryGetValue(concreteType, out var cached))
                 return cached;
 
-            var currentType = concreteType;
-
-            while (currentType != null && currentType != typeof(object))
+            for (var currentType = concreteType; currentType != null && currentType != typeof(object);
+                 currentType = currentType.BaseType)
             {
+                if (currentType != concreteType && _methods.TryGetValue(currentType, out cached))
+                    return _methods[concreteType] = cached;
+
                 var injectMethod = default(MethodInfo);
 
                 var methods = currentType.GetMethods(
@@ -105,8 +165,6 @@ namespace Uniject.Reflection
 
                     return _methods[concreteType] = new MethodInjectionData(injectMethod, parameters, true);
                 }
-
-                currentType = currentType.BaseType;
             }
 
             return _methods[concreteType] = new MethodInjectionData(null, Array.Empty<ParameterInfo>(), false);

@@ -24,9 +24,7 @@ namespace Uniject.Tests.Performance.Memory
             for (var i = 0; i < count; i++)
                 fixture.Register(new Listener());
 
-            // OrderedSet exposes IEnumerator<T>; record its current enumeration allocation.
-            // A zero-allocation assertion would be a runtime change, not a baseline test.
-            AllocationMeasurement.Run("TickableManager.Dispatch", fixture.Dispatch);
+            AllocationMeasurement.Run("TickableManager.Dispatch", fixture.Dispatch, expectZero: true);
         }
 
         [Test, Performance]

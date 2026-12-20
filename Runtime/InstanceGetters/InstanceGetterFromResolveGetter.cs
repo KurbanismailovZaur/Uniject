@@ -34,7 +34,7 @@ namespace Uniject.InstanceGetters
                 throw new InvalidOperationException(
                     $"Getter for {nameof(InstanceGetterFromResolveGetter<TResolve, TResult>)} returned null.");
 
-            if (!concreteType.IsInstanceOfType(instance))
+            if (concreteType != typeof(TResult) && !concreteType.IsInstanceOfType(instance))
                 throw new InvalidOperationException(
                     $"Getter for {nameof(InstanceGetterFromResolveGetter<TResolve, TResult>)} returned instance of type " +
                     $"{instance.GetType()}, which is not assignable to {concreteType}.");

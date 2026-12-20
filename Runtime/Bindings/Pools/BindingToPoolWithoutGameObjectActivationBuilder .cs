@@ -18,13 +18,15 @@ namespace Uniject.Bindings.Pools
 
         public BindingToPoolFromBuilder<TResult, TResultConcrete, TPool> To<TResultConcrete>() where TResultConcrete : TResult
         {
-            var toBuilder = new BindingToPoolToBuilder<TResult, TPool>(_container, _binding);
-            return toBuilder.To<TResultConcrete>();
+            _binding.ResultConcreteType = typeof(TResultConcrete);
+            return new BindingToPoolFromBuilder<TResult, TResultConcrete, TPool>(_container, _binding);
         }
 
         public BindingToPoolAsBuilder<TResult, TResult, TPool> FromConstructor()
         {
-            return To<TResult>().FromConstructor();
+            _binding.ResultConcreteType = typeof(TResult);
+            _binding.InstanceGetter = new InstanceGetters.InstanceGetterFromConstructor(_container);
+            return new BindingToPoolAsBuilder<TResult, TResult, TPool>(_container, _binding);
         }
 
         public BindingToPoolAsBuilder<TResult, TResult, TPool> FromMethod(

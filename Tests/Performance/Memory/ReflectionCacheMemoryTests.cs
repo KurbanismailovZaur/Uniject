@@ -81,6 +81,10 @@ namespace Uniject.Tests.Performance.Memory
 
             var constructors = GetCache("_constructors");
             var methods = GetCache("_methods");
+            var constructorInvokers = GetCache("_constructorInvokers");
+            var methodInvokers = GetCache("_methodInvokers");
+            var constructorInvokerCount = constructorInvokers.Count;
+            var methodInvokerCount = methodInvokers.Count;
             var constructorCount = constructors.Count;
             var methodCount = methods.Count;
             AllocationMeasurement.Run("RepeatedContainers", () =>
@@ -93,6 +97,8 @@ namespace Uniject.Tests.Performance.Memory
 
             Assert.That(constructors.Count, Is.EqualTo(constructorCount));
             Assert.That(methods.Count, Is.EqualTo(methodCount));
+            Assert.That(constructorInvokers.Count, Is.EqualTo(constructorInvokerCount));
+            Assert.That(methodInvokers.Count, Is.EqualTo(methodInvokerCount));
         }
 
         private static IDictionary GetCache(string name)

@@ -10,7 +10,7 @@ namespace Uniject.Bindings
         public readonly Transform parentForGameObjects;
         public readonly Context context;
 
-        public static CreateOptions Default => new (null, null, null, null);
+        public static CreateOptions Default => default;
 
         public CreateOptions(string gameObjectName, Transform underTransform, 
             Transform parentForGameObjects, Context context)

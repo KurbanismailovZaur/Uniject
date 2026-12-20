@@ -32,6 +32,45 @@ namespace Uniject.Tests
         private sealed class DerivedSignal : BaseSignal, ISignal { }
 
         [Test]
+        public void Fire_AlternatingTypesAndMulticastRemoval_DoNotReuseStaleListeners()
+        {
+            using var bus = new SignalBus();
+            var calls = new List<int>();
+            Action<int> first = value => calls.Add(value);
+            Action<int> second = value => calls.Add(-value);
+            Action<string> text = value => calls.Add(value.Length);
+            bus.Subscribe(first + second);
+            bus.Subscribe(text);
+            bus.Fire(4);
+            bus.Fire("one");
+            bus.Unsubscribe(first + second);
+            bus.Fire(5);
+            bus.Fire("word");
+            bus.Unsubscribe(text);
+            bus.Fire("ignored");
+            bus.Subscribe(second);
+            bus.Fire(10);
+            Assert.That(calls, Is.EqualTo(new[] { 4, -4, 3, 4, -10 }));
+        }
+
+        [Test]
+        public void Unsubscribe_OverlappingMulticast_RemovesLastMatchingSequence()
+        {
+            using var bus = new SignalBus();
+            var calls = new List<int>();
+            Action<int> first = _ => calls.Add(1);
+            Action<int> second = _ => calls.Add(2);
+            Action<int> third = _ => calls.Add(3);
+            bus.Subscribe(first + second);
+            bus.Subscribe(first);
+            bus.Subscribe(second + third);
+            bus.Unsubscribe(first + second);
+            bus.Fire(0);
+
+            Assert.That(calls, Is.EqualTo(new[] { 1, 2, 3 }));
+        }
+
+        [Test]
         public void Fire_ValueSignal_DeliversPayload()
         {
             using var bus = new SignalBus();

@@ -95,6 +95,65 @@ namespace Uniject.Tests
         private static void FixedUpdate(TickableManager manager) => InvokeUnityMessage(manager, "FixedUpdate");
 
         [Test]
+        public void Update_AfterRepeatedSlotReuse_MatchesRegistrationOrder()
+        {
+            var manager = CreateTrackedManager();
+            var visited = new List<int>();
+            var listeners = new TestTickable[64];
+            for (var i = 0; i < listeners.Length; i++)
+            {
+                var index = i;
+                listeners[i] = new TestTickable(() => visited.Add(index));
+            }
+
+            var random = new System.Random(538);
+            var expected = new List<int>();
+            for (var round = 0; round < 40; round++)
+            {
+                for (var change = 0; change < 35; change++)
+                {
+                    var index = random.Next(listeners.Length);
+                    if (expected.Remove(index))
+                        manager.UnregisterTickable(listeners[index]);
+                    else
+                    {
+                        expected.Add(index);
+                        manager.RegisterTickable(listeners[index]);
+                    }
+                }
+
+                visited.Clear();
+                Update(manager);
+                Assert.That(visited, Is.EqualTo(expected));
+            }
+        }
+
+        [Test]
+        public void Update_WhenListenerThrows_StillAppliesQueuedChangesInOrder()
+        {
+            var manager = CreateTrackedManager();
+            var calls = new List<int>();
+            var pending = new TestTickable(() => calls.Add(3));
+            var removed = new TestTickable(() => calls.Add(1));
+            TestTickable throwing = null;
+            throwing = new TestTickable(() =>
+            {
+                manager.UnregisterTickable(throwing);
+                manager.UnregisterTickable(removed);
+                manager.RegisterTickable(pending);
+                throw new InvalidOperationException();
+            });
+            manager.RegisterTickable(throwing);
+            manager.RegisterTickable(removed);
+            manager.RegisterTickable(new TestTickable(() => calls.Add(2)));
+
+            Assert.Throws<InvalidOperationException>(() => Update(manager));
+            Update(manager);
+
+            Assert.That(calls, Is.EqualTo(new[] { 2, 3 }));
+        }
+
+        [Test]
         public void Update_WhenTickableIsRegistered_CallsTick()
         {
             var manager = CreateTrackedManager();

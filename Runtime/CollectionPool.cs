@@ -1,63 +1,35 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 
 namespace Uniject
 {
     public sealed class CollectionPool : IDisposable
     {
-        private enum CollectionKind
-        {
-            List,
-            Array,
-            HashSet,
-            Dictionary,
-            Queue,
-            Stack
-        }
-
         private readonly struct BucketKey : IEquatable<BucketKey>
         {
-            public readonly CollectionKind Kind;
-            public readonly Type FirstType;
-            public readonly Type SecondType;
-            public readonly int Capacity;
+            private readonly Type _type;
+            private readonly int _capacity;
 
-            public BucketKey(CollectionKind kind, Type firstType, Type secondType, int capacity)
+            public BucketKey(Type type, int capacity)
             {
-                Kind = kind;
-                FirstType = firstType;
-                SecondType = secondType;
-                Capacity = capacity;
+                _type = type;
+                _capacity = capacity;
             }
 
-            public bool Equals(BucketKey other)
-            {
-                return Kind == other.Kind && FirstType == other.FirstType && SecondType == other.SecondType &&
-                       Capacity == other.Capacity;
-            }
+            public bool Equals(BucketKey other) => _type == other._type && _capacity == other._capacity;
 
             public override bool Equals(object obj) => obj is BucketKey other && Equals(other);
 
-            public override int GetHashCode() => HashCode.Combine(Kind, FirstType, SecondType, Capacity);
+            public override int GetHashCode() => unchecked(_type.GetHashCode() * 397 ^ _capacity);
         }
 
-        private sealed class ObjectReferenceComparer : IEqualityComparer<object>
-        {
-            public static ObjectReferenceComparer Instance { get; } = new();
-
-            public new bool Equals(object x, object y) => ReferenceEquals(x, y);
-
-            public int GetHashCode(object obj) => RuntimeHelpers.GetHashCode(obj);
-        }
-
-        private readonly Dictionary<BucketKey, Stack<object>> _despawnedCollections = new();
-        private readonly Dictionary<object, BucketKey> _spawnedCollections =
-            new(ObjectReferenceComparer.Instance);
-
-        private BucketKey _lastBucketKey;
-        private Stack<object> _lastBucket;
-
+        // Для одной взятой и одной возвращённой коллекции словари не нужны.
+        private object _borrowed;
+        private BucketKey _borrowedKey;
+        private object _available;
+        private BucketKey _availableKey;
+        private Dictionary<object, BucketKey> _otherBorrowed;
+        private Dictionary<BucketKey, Stack<object>> _otherAvailable;
         private bool _isDisposed;
 
         public List<T> SpawnList<T>(int capacity = 0)
@@ -65,7 +37,7 @@ namespace Uniject
             ThrowIfDisposed();
             ValidateCapacity(capacity, nameof(capacity));
 
-            var key = new BucketKey(CollectionKind.List, typeof(T), null, capacity);
+            var key = new BucketKey(typeof(List<T>), capacity);
             var cached = TakeDespawned(key);
             var collection = cached == null ? new List<T>(capacity) : (List<T>)cached;
             TrackSpawned(collection, key);
@@ -84,7 +56,7 @@ namespace Uniject
             ThrowIfDisposed();
             ValidateCapacity(length, nameof(length));
 
-            var key = new BucketKey(CollectionKind.Array, typeof(T), null, length);
+            var key = new BucketKey(typeof(T[]), length);
             var cached = TakeDespawned(key);
             var array = cached == null ? new T[length] : (T[])cached;
             TrackSpawned(array, key);
@@ -103,7 +75,7 @@ namespace Uniject
             ThrowIfDisposed();
             ValidateCapacity(capacity, nameof(capacity));
 
-            var key = new BucketKey(CollectionKind.HashSet, typeof(T), null, capacity);
+            var key = new BucketKey(typeof(HashSet<T>), capacity);
             var cached = TakeDespawned(key);
             var collection = cached == null ? new HashSet<T>(capacity) : (HashSet<T>)cached;
             TrackSpawned(collection, key);
@@ -122,7 +94,7 @@ namespace Uniject
             ThrowIfDisposed();
             ValidateCapacity(capacity, nameof(capacity));
 
-            var key = new BucketKey(CollectionKind.Dictionary, typeof(TKey), typeof(TValue), capacity);
+            var key = new BucketKey(typeof(Dictionary<TKey, TValue>), capacity);
             var cached = TakeDespawned(key);
             var collection = cached == null
                 ? new Dictionary<TKey, TValue>(capacity)
@@ -143,7 +115,7 @@ namespace Uniject
             ThrowIfDisposed();
             ValidateCapacity(capacity, nameof(capacity));
 
-            var key = new BucketKey(CollectionKind.Queue, typeof(T), null, capacity);
+            var key = new BucketKey(typeof(Queue<T>), capacity);
             var cached = TakeDespawned(key);
             var collection = cached == null ? new Queue<T>(capacity) : (Queue<T>)cached;
             TrackSpawned(collection, key);
@@ -162,7 +134,7 @@ namespace Uniject
             ThrowIfDisposed();
             ValidateCapacity(capacity, nameof(capacity));
 
-            var key = new BucketKey(CollectionKind.Stack, typeof(T), null, capacity);
+            var key = new BucketKey(typeof(Stack<T>), capacity);
             var cached = TakeDespawned(key);
             var collection = cached == null ? new Stack<T>(capacity) : (Stack<T>)cached;
             TrackSpawned(collection, key);
@@ -180,9 +152,9 @@ namespace Uniject
         {
             ThrowIfDisposed();
 
-            _despawnedCollections.Clear();
-            _lastBucket = null;
-            _lastBucketKey = default;
+            _otherAvailable?.Clear();
+            _available = null;
+            _availableKey = default;
         }
 
         public void Dispose()
@@ -190,77 +162,85 @@ namespace Uniject
             if (_isDisposed)
                 return;
 
-            _despawnedCollections.Clear();
-            _spawnedCollections.Clear();
-
-            _lastBucket = null;
-            _lastBucketKey = default;
-
+            _borrowed = null;
+            _available = null;
+            _borrowedKey = _availableKey = default;
+            _otherBorrowed = null;
+            _otherAvailable = null;
             _isDisposed = true;
-        }
-
-        private Stack<object> GetDespawnedBucket(BucketKey key, bool createIfMissing)
-        {
-            if (_lastBucket != null && _lastBucketKey.Equals(key))
-                return _lastBucket;
-
-            if (!_despawnedCollections.TryGetValue(key, out var collections))
-            {
-                if (!createIfMissing)
-                    return null;
-
-                collections = new Stack<object>();
-                _despawnedCollections.Add(key, collections);
-            }
-
-            _lastBucketKey = key;
-            _lastBucket = collections;
-
-            return collections;
         }
 
         private object TakeDespawned(BucketKey key)
         {
-            var collections = GetDespawnedBucket(key, createIfMissing: false);
+            if (_available != null && _availableKey.Equals(key))
+            {
+                var result = _available;
+                _available = null;
+                return result;
+            }
 
-            if (collections == null || collections.Count == 0)
-                return null;
+            if (_otherAvailable != null && _otherAvailable.TryGetValue(key, out var collections) &&
+                collections.TryPop(out var collection))
+                return collection;
 
-            return collections.Pop();
+            return null;
         }
 
         private void TrackSpawned(object collection, BucketKey key)
         {
-            if (!_spawnedCollections.TryAdd(collection, key))
-                throw new InvalidOperationException("Collection is already spawned.");
+            if (_borrowed == null)
+            {
+                _borrowed = collection;
+                _borrowedKey = key;
+                return;
+            }
+
+            // Для нескольких одновременных выдач резервируем небольшой блок,
+            // чтобы первый пик не требовал серии расширений обоих массивов словаря.
+            _otherBorrowed ??= new Dictionary<object, BucketKey>(16, Pool.ReferenceEqualityComparer<object>.Instance);
+            _otherBorrowed.Add(collection, key);
         }
 
-        private BucketKey ValidateAndUntrackDespawn<TCollection>(TCollection collection,
-            string parameterName)
+        private BucketKey ValidateAndUntrackDespawn<TCollection>(TCollection collection, string parameterName)
             where TCollection : class
         {
             ThrowIfDisposed();
-
             if (collection == null)
                 throw new ArgumentNullException(parameterName);
 
-            if (collection.GetType() != typeof(TCollection))
+            // Проверяем точный тип до снятия с учёта, включая ковариантные массивы.
+            if (collection.GetType() == typeof(TCollection))
             {
-                throw new InvalidOperationException("Collection is not spawned by this pool or has an incompatible type.");
+                if (ReferenceEquals(collection, _borrowed))
+                {
+                    _borrowed = null;
+                    return _borrowedKey;
+                }
+
+                if (_otherBorrowed != null && _otherBorrowed.Remove(collection, out var key))
+                    return key;
             }
 
-            if (!_spawnedCollections.Remove(collection, out var key))
-            {
-                throw new InvalidOperationException("Collection is not spawned by this pool or has an incompatible type.");
-            }
-
-            return key;
+            throw new InvalidOperationException("Collection is not spawned by this pool or has an incompatible type.");
         }
 
         private void TrackDespawned(object collection, BucketKey key)
         {
-            var collections = GetDespawnedBucket(key, createIfMissing: true);
-            collections.Push(collection);
+            // Последняя возвращённая коллекция лежит над стеком своего типа и размера.
+            if (_available != null)
+            {
+                _otherAvailable ??= new Dictionary<BucketKey, Stack<object>>();
+                if (!_otherAvailable.TryGetValue(_availableKey, out var stack))
+                {
+                    stack = new Stack<object>();
+                    _otherAvailable.Add(_availableKey, stack);
+                }
+
+                stack.Push(_available);
+            }
+
+            _availableKey = key;
+            _available = collection;
         }
 
         private static void ValidateCapacity(int capacity, string parameterName)

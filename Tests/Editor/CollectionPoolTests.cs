@@ -217,6 +217,31 @@ namespace Uniject.Tests
         }
 
         [Test]
+        public void MixedBuckets_ReturnInLifoOrderAndKeepLoansAcrossClear()
+        {
+            var first = _pool.SpawnList<int>(8);
+            var held = _pool.SpawnArray<string>(8);
+            var second = _pool.SpawnList<int>(8);
+            var different = _pool.SpawnList<string>(8);
+            _pool.DespawnList(first);
+            _pool.DespawnList(different);
+            _pool.DespawnList(second);
+            Assert.That(_pool.SpawnList<int>(8), Is.SameAs(second));
+            Assert.That(_pool.SpawnList<int>(8), Is.SameAs(first));
+            Assert.That(_pool.SpawnList<string>(8), Is.SameAs(different));
+
+            _pool.Clear();
+            _pool.DespawnList(first);
+            _pool.DespawnList(second);
+            _pool.DespawnList(different);
+            _pool.DespawnArray(held);
+
+            Assert.That(_pool.SpawnList<int>(8), Is.SameAs(second));
+            Assert.That(_pool.SpawnArray<string>(8), Is.SameAs(held));
+            Assert.That(_pool.SpawnList<int>(8), Is.SameAs(first));
+        }
+
+        [Test]
         public void Clear_DropsDespawnedCollectionsButKeepsSpawnedCollectionsTracked()
         {
             var cachedList = _pool.SpawnList<int>();

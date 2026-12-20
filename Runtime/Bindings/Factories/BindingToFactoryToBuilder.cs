@@ -1,4 +1,6 @@
 using System;
+using Uniject.InstanceGetters;
+using Uniject.InstanceGetters.Factories;
 using UnityEngine;
 
 namespace Uniject.Bindings.Factories
@@ -15,13 +17,17 @@ namespace Uniject.Bindings.Factories
 
         public BindingToFactoryAsBuilder<TResult, TResult, TFactory> FromConstructor()
         {
-            return To<TResult>().FromConstructor();
+            _binding.ResultConcreteType = typeof(TResult);
+            _binding.InstanceGetter = new InstanceGetterFromConstructor(_container);
+            return new BindingToFactoryAsBuilder<TResult, TResult, TFactory>(_container, _binding);
         }
 
         public BindingToFactoryAsBuilder<TResult, TResult, TFactory> FromMethod(
             Func<InjectContext, TResult> method)
         {
-            return To<TResult>().FromMethod(method);
+            _binding.ResultConcreteType = typeof(TResult);
+            _binding.InstanceGetter = new InstanceGetterFromMethod<TResult>(_container, method);
+            return new BindingToFactoryAsBuilder<TResult, TResult, TFactory>(_container, _binding);
         }
 
         public BindingToFactoryAsBuilder<TResult, TResult, TFactory> FromNewComponentOn(GameObject gameObject)
@@ -67,7 +73,9 @@ namespace Uniject.Bindings.Factories
         public BindingToFactoryAsBuilder<TResult, TResult, TFactory> FromFactory<TCustomFactory>()
             where TCustomFactory : CustomFactory<TResult>, new()
         {
-            return To<TResult>().FromFactory<TCustomFactory>();
+            _binding.ResultConcreteType = typeof(TResult);
+            _binding.InstanceGetter = new InstanceGetterFromFactory<TResult, TCustomFactory>(_container);
+            return new BindingToFactoryAsBuilder<TResult, TResult, TFactory>(_container, _binding);
         }
 
         public void AsTransient() => FromConstructor().AsTransient();

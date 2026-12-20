@@ -61,9 +61,11 @@ of a fresh process or domain.
 Direct-construction and direct-method groups provide baselines for unavoidable
 object allocations. Zero-allocation assertions cover justified warmed paths such as
 cached resolution, missing-binding lookup and reuse within existing pool capacity.
-Creation, reflection invocation, disposal and tick enumeration record measurements
-without inventing byte budgets. The current tick enumerator boxes; dispatch tests
-record that cost.
+Tick dispatch, a warmed subscription cycle with a reused delegate, and baked
+method injection with cached reference dependencies also assert zero managed
+allocation events. With `UNIJECT_DISABLE_BAKING`, method injection through
+reflection records the cost of the argument array. Metadata lookups and
+invocation caches are checked separately.
 
 ## Coverage
 
@@ -116,12 +118,12 @@ preallocated pools, and collection buffers after a peak and after Clear. Run the
 in an otherwise idle process. Whole-heap noise can produce negative deltas; these
 measurements are informational and do not assert exact budgets or leak freedom.
 
-ContextRetentionTests.HierarchyScan_WhenQueueingThrows_DoesNotRetainDestroyedTargetPayload
-is an explicit regression for a source-identified issue: the hierarchy scanner can
-leave a rented collection tracked by the static pool if enqueueing a target throws.
-The test swaps in an isolated pool and restores the original in finally, so failure
-cannot contaminate other tests. It is expected to expose the current implementation
-until that runtime path is fixed; adding this suite does not change runtime behavior.
+## Hierarchy scan regression
+
+`ContextRetentionTests.HierarchyScan_WhenQueueingThrows_DoesNotRetainDestroyedTargetPayload`
+runs in the regular Edit Mode suite. It checks that a failed enqueue returns rented
+collections and releases the destroyed target. The test restores the original static
+pool in `finally`.
 
 ## References
 

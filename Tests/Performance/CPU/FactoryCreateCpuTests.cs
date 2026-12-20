@@ -151,6 +151,42 @@ namespace Uniject.Tests.Performance.CPU
             Object.DestroyImmediate(root);
         }
 
+        [TestCase(1)]
+        [TestCase(10)]
+        [TestCase(100)]
+        [TestCase(1000)]
+        [Performance]
+        public void Create_FromResolveComponentInHierarchy_TargetLast(int objectCount)
+        {
+            var root = new GameObject("Context");
+            try
+            {
+                var context = root.AddComponent<GameObjectContext>();
+                context.Initialize();
+                var target = root;
+                for (var i = 1; i < objectCount; i++)
+                {
+                    target = new GameObject("Child");
+                    target.transform.SetParent(root.transform);
+                }
+
+                var expected = target.AddComponent<PlainComponent>();
+                var container = context.Container;
+                container.Bind<PlainComponent>().FromComponentInHierarchy().AsTransient();
+                container.BindFactory<PlainComponent, Factory<PlainComponent>>().FromResolve().AsCached();
+                var factory = container.Resolve<Factory<PlainComponent>>();
+                Assert.That(factory.Create(), Is.SameAs(expected));
+
+                Measure.Method(() => factory.Create())
+                    .SampleGroup(new SampleGroup("Create", SampleUnit.Nanosecond))
+                    .Run();
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         [Performance]
