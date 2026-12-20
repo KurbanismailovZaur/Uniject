@@ -8,10 +8,19 @@ Uniject is a dependency injection framework for Unity, inspired by Zenject. Buil
 
 Requires **Unity 6.7 (6000.7.0f1) or later**. Package Manager installs Mono.Cecil for the Editor build step.
 
+## Install Uniject 2.0.0
+
+With the [OpenUPM](https://openupm.com/packages/com.codomaster.uniject/) registry configured for `com.codomaster.uniject`, choose **Install package by name** in Package Manager. Enter `com.codomaster.uniject` and version `2.0.0`. If you use the OpenUPM CLI, run the following command from the project root.
+
+```sh
+openupm add com.codomaster.uniject@2.0.0
+```
+
+For a Git installation, use `https://github.com/KurbanismailovZaur/Uniject.git#v2.0.0`. Choose one installation method per project.
+
 ## Documentation
 
-[Read the full Uniject documentation step by step in notion](https://app.notion.com/p/mashabela/Uniject-37ab35befbee80188725c8957681e308) for installation instructions, tutorials, and examples.
-
+[English](https://mashabela.notion.site/Uniject-English-327b35befbee82f4a0e68136094f1a7f) · [Русский](https://mashabela.notion.site/Uniject-68eb35befbee82a7afe801585f47ea7e) · [Upgrading from 1.1.3](https://mashabela.notion.site/Upgrading-from-1-1-3-43cb35befbee81b890abf253155899a1) · [Performance](https://mashabela.notion.site/Performance-6a7b35befbee8307979f0179602f57d1)
 
 ## Features
 
@@ -227,7 +236,9 @@ signals.Fire<EnemyDefeated>(); // Notify listeners; this prints "Enemy defeated!
 signals.Unsubscribe(onDefeated); // Stop listening when this consumer is done.
 ```
 
-## Reflection baking
+## Reflection Baking
+
+Reflection Baking is enabled by default. See the [worked example](https://mashabela.notion.site/1-4-Reflection-Baking-43cb35befbee81de858dc33c9c0bf062) to check the generated code or switch back to reflection.
 
 Unity prepares direct calls to supported constructors and `[Inject]` methods during script compilation. This is automatic for compiled assemblies that reference Uniject and have access to `UnityEngine.CoreModule`. After the first lookup, a cached delegate passes each argument directly. No array of arguments is needed on this path.
 

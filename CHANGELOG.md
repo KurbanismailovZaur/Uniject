@@ -2,28 +2,33 @@
 
 All notable changes to Uniject are documented in this file.
 
-## [Unreleased]
+## [2.0.0] - 2026-12-20
+
+### Breaking change
+
+- Uniject now requires **Unity 6.7 (6000.7.0f1) or later**. Upgrade the Editor before installing this version. See the [migration guide](https://mashabela.notion.site/Upgrading-from-1-1-3-43cb35befbee81b890abf253155899a1) or [руководство по переходу](https://mashabela.notion.site/1-1-3-2-0-0-43cb35befbee81148feee92f03824328).
 
 ### Added
 
-- Automatic reflection baking for supported constructors and injection methods during Unity script compilation. Set `UNIJECT_DISABLE_BAKING` and recompile to use reflection throughout.
+- Automatic [Reflection Baking](https://mashabela.notion.site/1-4-Reflection-Baking-43cb35befbee81de858dc33c9c0bf062) for supported constructors and injection methods during Unity script compilation. Package Manager installs `com.unity.nuget.mono-cecil` 1.11.6 for this Editor step. Set `UNIJECT_DISABLE_BAKING` and recompile to use reflection throughout.
 - Tests for generated calls, reflection fallback, reentrant resolution, Player stripping, first use and steady-state allocations.
 
 ### Fixed
 
 - A missing local binding in a subcontainer can no longer recursively enter its own parent binding. The circular dependency is reported and the container can retry after the error.
 - Removing an equivalent multicast handler from `SignalBus` no longer leaves an empty delegate on Mono.
-
 - `[Inject]` now survives managed code stripping on Medium and High levels. Since Unity 6.6, UnityLinker kept the marked members but removed the attribute itself, so IL2CPP builds skipped inject methods without an error and ignored `[Inject]` when choosing a constructor. `[Inject]` stays optional on constructors and guarantees that a marked constructor is kept.
 - `SignalBus` and `SceneLoader` constructors are marked with `[Inject]`, so `SignalBusInstaller` and `SceneLoaderInstaller` work on Medium and High stripping levels.
 
 ### Changed
 
-- The minimum supported Editor is Unity 6.7 (6000.7.0f1). The Editor postprocessor uses `com.unity.nuget.mono-cecil` 1.11.6.
 - Cached resolution, registration, eager initialization, injection queues and disposal allocate fewer temporary objects. `InjectContext.ParameterInfo` is retrieved on first use from cached metadata.
 - Context scans use Unity hierarchy queries while respecting nested context boundaries. Tick dispatch uses a struct enumerator. Collection rentals, object pools and repeated signal subscriptions reuse more of their storage.
-
 - The exception for a type without a public constructor suggests marking the constructor with `[Inject]`, because code stripping is a common cause.
+
+### Performance
+
+- In Unity 6.7 Editor Play Mode on Windows with Mono, the geometric mean speedup over commit `98c5cabe` was 2.70× across 174 comparable CPU scenarios. Of these, 161 ran faster, 3 were unchanged and 10 ran slower. See the [measurements and methodology](https://mashabela.notion.site/Performance-6a7b35befbee8307979f0179602f57d1).
 
 ## [1.1.3] - 2026-10-06
 
